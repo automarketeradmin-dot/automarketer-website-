@@ -471,6 +471,16 @@ select{appearance:none;-webkit-appearance:none;background-image:url("data:image/
 .adm-car-photos img{width:100%;height:100%;object-fit:cover;display:block;}
 .adm-car-photos .tag{position:absolute;left:3px;bottom:3px;font-size:9px;background:rgba(31,41,51,.75);color:#fff;border-radius:4px;padding:1px 4px;}
 .adm-row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:10px;}
+.mgr-photos{display:flex;flex-wrap:wrap;gap:8px;}
+.mgr-ph{position:relative;width:104px;height:78px;border-radius:8px;overflow:hidden;background:#eef1f3;border:1px solid var(--gray-medium);}
+.mgr-ph img{width:100%;height:100%;object-fit:cover;display:block;}
+.mgr-ph .rm{position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;border:none;background:rgba(0,0,0,.6);color:#fff;font-size:11px;cursor:pointer;line-height:1;}
+.mgr-cover,.mgr-mk{position:absolute;left:3px;bottom:3px;font-size:10px;font-weight:600;padding:2px 6px;border-radius:999px;border:none;}
+.mgr-cover{background:var(--primary-teal);color:#fff;}
+.mgr-mk{background:rgba(255,255,255,.92);color:var(--text-primary);cursor:pointer;}
+.mgr-add{width:104px;height:78px;border-radius:8px;border:1.6px dashed var(--gray-medium);display:flex;align-items:center;justify-content:center;font-size:26px;color:var(--text-secondary);cursor:pointer;}
+.tc-deck-frame{position:relative;width:100%;padding-top:56.25%;border-radius:12px;overflow:hidden;background:#0b1f26;border:1px solid var(--gray-medium);}
+.tc-deck-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0;}
 .adm-row .field{flex:1 1 140px;}
 .adm-row .btn{width:auto;padding:10px 14px;font-size:13px;}
 .kv{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--text-secondary);margin-top:6px;}
@@ -1254,6 +1264,7 @@ async function restoreSession() {
     await new Promise(res => setTimeout(res, 700));
   }
   if (adminRow) { state.admin.authed = true; return; }
+  try { const mr = await sb.from("dealer_managers").select("*").eq("id", session.user.id).maybeSingle(); if (mr.data) state.mgr.session = mgrSession(mr.data); } catch (e) { console.warn("manager session", e); }
   let profile = null;
   for (let i = 0; i < 3; i++) {
     const r = await sb.from("spotter_accounts").select("*").eq("id", session.user.id).maybeSingle();
@@ -2985,7 +2996,7 @@ function countByType(leads, type) { return leads.filter(l => l.type === type).le
 
 function screenAdmin() {
   const leads = state.admin.leads;
-  const tabs = ["overview", "leads", "spotters", "cars"].concat(DN.DEALERS_LIVE ? ["dealers"] : [], ["trucks", "links", "analytics"]);
+  const tabs = ["overview", "leads", "spotters", "cars", "managers"].concat(DN.DEALERS_LIVE ? ["dealers"] : [], ["trucks", "links", "analytics"]);
   let body = "";
   if (state.admin.tab === "overview") {
     body = `
@@ -3268,6 +3279,7 @@ state.adminDN = { dealers: [], cars: [], inquiries: [], dealerTerms: {}, spotter
 /* ---- small helpers ---- */
 function dnPhotoUrl(path) {
   if (!path) return "";
+  if (/^https?:\/\//i.test(String(path))) return String(path);
   const dc = String(path).indexOf("dc:") === 0, base = dc ? CONFIG.DC_URL : CONFIG.SUPABASE_URL, p = dc ? String(path).slice(3) : path;
   return `${base}/storage/v1/object/public/vehicle-photos/${p.split("/").map(encodeURIComponent).join("/")}`;
 }
@@ -3517,10 +3529,12 @@ async function dnLoadCars(force) {
     if (!t.error) { const byRef = {}; C.list.forEach(c => { byRef[c.ref] = c.id; }); (t.data || []).forEach(r => { if (byRef[r.dc_ref]) C.spotterTerms[byRef[r.dc_ref]] = Number(r.spotter_commission); }); }
     else console.warn("commissions", t.error.message);
   } catch (e) { console.warn(e); }
+  await mgrLoadSpotterCars(C);
   C.loaded = true; C.loadedAt = Date.now();
 }
 async function dnLoadCarPhotos(vehicleId) { return state.cars.photos[vehicleId] || []; }
 async function dnFindCarByRef(ref) {
+  if (dnApproved() && /^MC-[A-Z0-9]{4,12}$/i.test(ref || "")) return mgrFindCarByRef(ref);
   if (!dnApproved() || !/^DC-[A-Z0-9]{4,12}$/i.test(ref || "")) return null;
   const { data } = await getDC().from("public_vehicles").select("*").eq("ref", String(ref).toUpperCase()).maybeSingle();
   if (!data) return null;
@@ -3540,7 +3554,7 @@ const DN_LINKS = [
   ["Spotters Network (information)", "spotters"], ["Join as a Spotter (registration)", "join"], ["Spotter login", "spotter-login"],
   ["Buy a car (request form)", "buy"], ["Sell my car (request form)", "sell"], ["Sell through Dream Rides (request form)", "sell-dream-rides"],
   ["Dream Rides", "dream-rides"], ["Trucks & Contracts network (information)", "trucks"], ["Truck owners: register", "join-truck"], ["Truck owner login / portal", "truck-portal"], ["Contract holders: register", "join-contract"], ["Contract holder login / portal", "contract-portal"], ["Insurance (coming soon)", "insurance"],
-  ["Dealerships: join and list cars", "dealers"], ["Dealership registration form", "join-dealer"], ["All services", "services"], ["Other services", "other-services"],
+  ["Dealerships: join and list cars", "dealers"], ["Dealer managers: sign-up link (send to your managers)", "manager"], ["Dealer manager login / portal", "manager-portal"], ["Dealership registration form", "join-dealer"], ["All services", "services"], ["Other services", "other-services"],
   ["About us", "about"], ["Staff login (keep private)", "admin"]
 ];
 function dnLinkUrl(h) { return location.origin + location.pathname + (h ? "#" + h : ""); }
@@ -3563,6 +3577,8 @@ function dnHashFor() {
     case "dealerships": return "dealerships";
     case "dealer-profile": return state.dealerProf.slug ? "dealer/" + state.dealerProf.slug : "dealerships";
     case "dealer-auth": return "join-dealer";
+    case "mgr-auth": return state.mgr.view === "register" ? "manager" : "manager-login";
+    case "mgr-portal": return "manager-portal" + (state.mgr.tab && state.mgr.tab !== "dealerships" ? "/" + state.mgr.tab : "");
     case "dealer-done": return "dealers";
     case "dealer-portal": return DN.DEALERS_LIVE ? "dealer-portal" : "dealers";
     case "dealer-add": return DN.DEALERS_LIVE ? "dealer-add" : "dealers";
@@ -3621,6 +3637,11 @@ function dnApplyHash() {
     case "sell-your-car": dnStartFlowQuiet("sell"); return true;
     case "dealers": case "dealerships": case "dealer": state.screen = "dealers"; return true;
     case "join-dealer": state.data = {}; state.dealer.view = "register"; state.dealer.error = ""; state.screen = "dealer-auth"; return true;
+    case "manager": case "join-manager": case "manager-login": case "manager-portal": {
+      const M = state.mgr;
+      if (M.session) { state.screen = "mgr-portal"; if (sub && ["dealerships", "cars", "account"].includes(sub)) M.tab = sub; }
+      else { M.view = key === "manager-login" || key === "manager-portal" ? "login" : "register"; M.error = ""; M.notice = ""; state.data = {}; state.screen = "mgr-auth"; }
+      return true; }
     case "buy": dnStartFlowQuiet("buy"); return true;
     case "sell": dnStartFlowQuiet("sell"); return true;
     case "sell-dream-rides": dnStartFlowQuiet("sell_auction"); return true;
@@ -3643,7 +3664,7 @@ function dnApplyHash() {
       state.screen = "landing"; return true;
     case "admin":
       state.screen = state.admin.authed ? "admin" : "admin-login";
-      if (state.admin.authed && sub && ["overview", "leads", "spotters", "cars", "inquiries", "dealers", "trucks", "analytics", "links"].includes(sub)) state.admin.tab = sub;
+      if (state.admin.authed && sub && ["overview", "leads", "spotters", "cars", "managers", "inquiries", "dealers", "trucks", "analytics", "links"].includes(sub)) state.admin.tab = sub;
       return true;
   }
   return false;
@@ -3805,9 +3826,9 @@ function screenCars() {
   <div class="screen wide-wrap" style="padding-top:32px;">
     <div class="cars-hero">
       <h1 class="hl" style="font-size:28px;">Cars for Spotters</h1>
-      <p class="sub" style="margin-top:10px;">Every car on Dealer Cars, with the commission you earn if your buyer buys it. Open a car and tap “I have a client for this car”.</p>
+      <p class="sub" style="margin-top:10px;">Every car on Dealer Cars, plus the cars added by AutoMarketer's dealership managers, with the commission you earn if your buyer buys it. Open a car and tap “I have a client for this car”.</p>
     </div>
-    <div class="info-box spotter-banner"><b>Spotter view.</b> Only verified Spotters can see this page and the commissions. Buyers are sent to Dealer Cars, where they never see a commission. Use <b>Share</b> on a car to send a buyer its public Dealer Cars page.</div>
+    <div class="info-box spotter-banner"><b>Spotter view.</b> Only verified Spotters can see this page and the commissions. Buyers are sent to Dealer Cars, where they never see a commission. Use <b>Share</b> on a Dealer Cars car to send a buyer its public page.</div>
     <div id="cars_main">
       <div class="cars-filters">
         <input class="ctrl q" id="cf_q" type="text" placeholder="Search make, model, town…" value="${escapeHtml(F.q)}">
@@ -3953,7 +3974,7 @@ function screenCar() {
           ${c.features ? `<p style="font-size:13px;line-height:1.6;color:var(--text-secondary);margin:0 0 12px;"><b style="color:var(--text-primary);">Features:</b> ${escapeHtml(c.features).replace(/\n/g, "<br>")}</p>` : ""}
           ${spotterPanel}
           ${dnIsOwn(c) || hideGeneric ? "" : dnInquiryPanel(c)}
-          <a class="btn btn-ghost" id="car_share" href="${"https://wa.me/?text=" + encodeURIComponent(`${dnCarTitle(c)} — ${money(c.price)} — ${dnWhere(c)}\n${CONFIG.DC_SITE}/#/car/${c.ref}`)}" target="_blank" rel="noopener">Share on WhatsApp</a>
+          ${c._mgr ? "" : `<a class="btn btn-ghost" id="car_share" href="${"https://wa.me/?text=" + encodeURIComponent(`${dnCarTitle(c)} — ${money(c.price)} — ${dnWhere(c)}\n${CONFIG.DC_SITE}/#/car/${c.ref}`)}" target="_blank" rel="noopener">Share on WhatsApp</a>`}
         </div>
       </div>
     </div>
@@ -4091,9 +4112,11 @@ const DN_REG_FIELDS = [
   { id: "contactPerson", label: "Contact person", type: "text", required: true },
   { id: "phone", label: "WhatsApp / mobile number", type: "tel", required: true },
   { id: "email", label: "Email", type: "email", required: true },
+  { id: "regNumber", label: "Company registration number", type: "text", required: true, help: "For example 2020/123456/07. Private, only AutoMarketer sees it." },
   { id: "h_where", type: "heading", label: "Where are you based?" },
   { id: "province", label: "Province", type: "select", required: true, options: SA_PROVINCES },
   { id: "city", label: "City / town", type: "text", required: true },
+  { id: "address", label: "Street address", type: "text", required: false, help: "Private, only AutoMarketer sees it." },
   { id: "h_pw", type: "heading", label: "Create your login" },
   { id: "password", label: "Password", type: "password", required: true, help: "At least 8 characters. You will use it to log in to the Dealer Cars portal." },
   { id: "confirmPassword", label: "Confirm password", type: "password", required: true }
@@ -4118,7 +4141,7 @@ function screenDealerAuth() {
 // record, so it also works when the e-mail must be confirmed first.
 async function dcRegisterDealer(d) {
   const dc = getDC(), email = String(d.email || "").trim().toLowerCase();
-  const meta = { dc_signup: "dealer", business_name: String(d.dealershipName).trim(), contact_person: String(d.contactPerson).trim(), phone: String(d.phone).trim(), province: d.province, city: String(d.city).trim(), terms_accepted: true };
+  const meta = { dc_signup: "dealer", business_name: String(d.dealershipName).trim(), contact_person: String(d.contactPerson).trim(), phone: String(d.phone).trim(), province: d.province, city: String(d.city).trim(), reg_number: String(d.regNumber || "").trim(), address: String(d.address || "").trim(), terms_accepted: true };
   const { data, error } = await dc.auth.signUp({ email, password: d.password, options: { data: meta, emailRedirectTo: CONFIG.DC_SITE + "/#/portal" } });
   if (error) return { ok: false, error: /already/i.test(error.message) ? "That e-mail already has an account. Log in on Dealer Cars instead." : "Couldn't create the account: " + error.message };
   if (data && data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) return { ok: false, error: "That e-mail already has an account. Log in on Dealer Cars instead." };
@@ -5426,18 +5449,21 @@ function dnAdminCarsVisible() { return state.adminDN.cars.filter(c => DN.DEALERS
 function dnTabBadge(tab) {
   if (tab === "trucks") return tcAdminBadge();
   const A = state.adminDN; if (!A.loaded) return "";
+  if (tab === "managers") { const p = state.adminMgr.loaded ? state.adminMgr.managers.filter(m => m.status === "pending").length : 0; return p ? ` <span style="opacity:.8;">(${p})</span>` : ""; }
   const n = tab === "dealers" ? A.dealers.filter(d => d.status === "Pending").length
           : tab === "cars" ? (state.adminDC.loaded ? state.adminDC.cars.filter(c => !state.adminDC.terms[c.ref]).length : 0)
           : tab === "inquiries" ? dnAdminInquiriesVisible().filter(q => dnNeedsAction(q)).length : 0;
   return n ? ` <span style="opacity:.8;">(${n})</span>` : "";
 }
-const DN_ADMIN_TABS = ["dealers", "cars", "inquiries", "trucks", "links"];
+const DN_ADMIN_TABS = ["dealers", "cars", "managers", "inquiries", "trucks", "links"];
 function dnAdminLoadErr() { const e = state.adminDN.loadError; return e ? `<div class="err" style="margin-bottom:10px;"><b>Some data could not be loaded.</b> Run dealer_network_scanner.sql in Supabase. Details: ${escapeHtml(e)}</div>` : ""; }
 function dnAdminBody() { return `<div id="ad_dn"><div class="empty-state">Loading…</div></div>`; }
 async function bindAdminDN() {
   const tab = state.admin.tab, el = document.getElementById("ad_dn");
   if (!el) return;
   if (tab === "trucks") { await tcBindAdminTab(); return; }
+  if (tab === "managers") { await paintAdminMgr(); return; }
+  if (!state.adminMgr.loaded) loadAdminMgr().then(() => { const t = document.querySelector('.admin-tab[data-tab="managers"]'); const p = state.adminMgr.managers.filter(m => m.status === "pending").length; if (t) t.innerHTML = "Managers" + (p ? ` <span style="opacity:.8;">(${p})</span>` : ""); }).catch(() => {});
   if (!state.adminDN.loaded) await loadAdminDN();
   if (!tcAdminS().loaded) tcLoadAdmin().then(() => { const t = document.querySelector('.admin-tab[data-tab="trucks"]'); if (t) t.innerHTML = "Trucks" + tcAdminBadge(); }).catch(() => {});
   if (tab === "dealers") paintAdminDealers();
@@ -5849,9 +5875,584 @@ function paintAdminLinks() {
   el.querySelectorAll("[data-linkcopy]").forEach(b => b.addEventListener("click", () => dnCopy(dnLinkUrl(DN_LINKS[Number(b.getAttribute("data-linkcopy"))][1]))));
 }
 
+/* ==========================================================================
+   DEALER MANAGERS
+   AutoMarketer's own people who look after dealerships. A manager signs up from a private link
+   (automarketer.co.za/#manager), AutoMarketer approves the account, and then the manager
+     • registers up to 5 dealerships (company registration number is kept),
+     • posts each dealership's cars with photos and the commission a Spotter earns,
+     • and verified Spotters see those cars (with the commission) on the Cars page.
+   Managers are NOT administrators. The admin sees everything (Admin → Managers) and can later move
+   every manager car to Dealer Cars with one export.
+   ========================================================================== */
+const MGR = { MAX_D: 5, MAX_PHOTOS: 12, TYPES: [["spotter", "Spotter"], ["salesperson", "Dealership salesperson"]], STATUSES: ["Available", "Pending deal", "Sold", "Withdrawn"] };
+const MGR_BODY = ["Hatchback", "Sedan", "SUV", "Bakkie", "Coupe", "Convertible", "Van", "Station wagon", "Other"];
+const mgrFresh = () => ({ session: null, view: "register", error: "", notice: "", tab: "dealerships", loaded: false, loadErr: "", dealerships: [], cars: [], sub: null, editId: null, photos: [], busy: false, carFilter: "", lastDealer: "", saving: "" });
+state.mgr = mgrFresh();
+state.adminMgr = { loaded: false, managers: [], dealerships: [], cars: [], err: "", f: "live", q: "", sql: "", moveIds: [] };
+const mgrTypeLabel = t => (MGR.TYPES.find(x => x[0] === t) || [0, t])[1];
+const mgrSession = r => ({ id: r.id, name: r.full_name, phone: r.phone, email: r.email, type: r.manager_type, status: r.status });
+const mgrTypeFromLabel = l => (MGR.TYPES.find(x => x[1] === l) || [""])[0];
+
+const MGR_REG_FIELDS = [
+  { id: "mName", label: "Your full name", type: "text", required: true },
+  { id: "mPhone", label: "WhatsApp / mobile number", type: "tel", required: true },
+  { id: "mEmail", label: "Email", type: "email", required: true },
+  { id: "mTypeL", label: "What kind of manager are you?", type: "radio", required: true, options: MGR.TYPES.map(t => t[1]) },
+  { id: "h_pw", type: "heading", label: "Create your login" },
+  { id: "mPass", label: "Password", type: "password", required: true, help: "At least 8 characters." },
+  { id: "mPass2", label: "Confirm password", type: "password", required: true }
+];
+const MGR_LOGIN_FIELDS = [
+  { id: "mlEmail", label: "Email", type: "email", required: true },
+  { id: "mlPass", label: "Password", type: "password", required: true }
+];
+const MGR_AGREE = { id: "mAgree", type: "consent", required: true, label: "I work with AutoMarketer and I confirm that I am authorised to list the dealerships and cars I add, and that the details are accurate." };
+const MGR_D_FIELDS = [
+  { id: "dName", label: "Dealership name", type: "text", required: true },
+  { id: "dContact", label: "Contact person at the dealership", type: "text", required: true },
+  { id: "dPhone", label: "Dealership phone / WhatsApp", type: "tel", required: true },
+  { id: "dEmail", label: "Dealership email", type: "email", required: false },
+  { id: "dReg", label: "Company registration number", type: "text", required: true, help: "For example 2020/123456/07. Private, only AutoMarketer sees it." },
+  { id: "h_where", type: "heading", label: "Where is the dealership?" },
+  { id: "dProvince", label: "Province", type: "select", required: true, options: SA_PROVINCES },
+  { id: "dCity", label: "City / town", type: "text", required: true },
+  { id: "dAddress", label: "Street address", type: "text", required: false, help: "Private, only AutoMarketer sees it." },
+  { id: "dNotes", label: "Notes for AutoMarketer", type: "textarea", required: false, placeholder: "Anything we should know about this dealership" }
+];
+function mgrDealerLabel(d) { return `${d.dealership_name} (${d.city})`; }
+function mgrCarFields() {
+  const M = state.mgr;
+  return [
+    { id: "mcDealer", label: "Dealership", type: "select", required: true, options: M.dealerships.filter(d => d.status === "active").map(mgrDealerLabel) },
+    { id: "h_car", type: "heading", label: "The car" },
+    { id: "mcMake", label: "Make", type: "text", required: true, placeholder: "e.g. Toyota" },
+    { id: "mcModel", label: "Model", type: "text", required: true, placeholder: "e.g. Hilux" },
+    { id: "mcVariant", label: "Variant", type: "text", required: false, placeholder: "e.g. 2.4 GD-6 Raider 4x4" },
+    { id: "mcYear", label: "Year", type: "number", required: true },
+    { id: "mcMileage", label: "Mileage (km)", type: "number", required: false },
+    { id: "mcPrice", label: "Asking price (R)", type: "number", required: true },
+    { id: "mcTrans", label: "Transmission", type: "select", required: false, options: ["Automatic", "Manual"] },
+    { id: "mcFuel", label: "Fuel", type: "select", required: false, options: ["Petrol", "Diesel", "Hybrid", "Electric", "Other"] },
+    { id: "mcBody", label: "Body type", type: "select", required: false, options: MGR_BODY },
+    { id: "mcColour", label: "Colour", type: "text", required: false },
+    { id: "h_loc", type: "heading", label: "Where is the car?" },
+    { id: "mcProvince", label: "Province", type: "select", required: true, options: SA_PROVINCES },
+    { id: "mcCity", label: "City / town", type: "text", required: true },
+    { id: "h_desc", type: "heading", label: "Description" },
+    { id: "mcDesc", label: "Description", type: "textarea", required: true, placeholder: "Condition, service history, extras, anything a buyer should know (at least 10 characters)" },
+    { id: "mcFeatures", label: "Features", type: "textarea", required: false, placeholder: "One per line or separated by commas" },
+    { id: "h_comm", type: "heading", label: "Commission" },
+    { id: "mcComm", label: "Spotter commission on this car (R)", type: "number", required: true, help: "What a Spotter earns if their buyer buys this car. Verified Spotters see this amount." }
+  ];
+}
+
+/* ---------- sign up / log in ---------- */
+function screenMgrAuth() {
+  const M = state.mgr, reg = M.view === "register";
+  return `
+  ${renderNav()}
+  <div class="screen">
+    <h2 class="step-title">${reg ? "Dealer manager sign-up" : "Dealer manager login"}</h2>
+    <p class="step-sub">${reg ? "For AutoMarketer's dealership managers. Create your account. AutoMarketer approves it, then you can add dealerships and their cars." : "Log in to manage your dealerships and their cars."}</p>
+    ${M.error ? `<div class="err" style="margin-bottom:14px;">${escapeHtml(M.error)}</div>` : ""}
+    ${M.notice ? `<div class="info-box" style="margin-bottom:14px;">${escapeHtml(M.notice)}</div>` : ""}
+    <div id="stepFields">${(reg ? MGR_REG_FIELDS : MGR_LOGIN_FIELDS).filter(fieldVisible).map(renderField).join("")}</div>
+    ${reg ? `<div class="agreement-box" style="margin-top:6px;">${renderField(MGR_AGREE).replace(/^<div class="field"/, '<div class="field" style="margin:0"')}</div>` : ""}
+    <div class="btn-row"><button class="btn btn-primary" data-role="authsubmit">${reg ? "Create manager account" : "Log in"}</button></div>
+    <p class="help" style="text-align:center;margin-top:14px;">${reg ? `Already have an account? <a href="#" data-role="switchview">Log in</a>.` : `New manager? <a href="#" data-role="switchview">Sign up here</a>.`}</p>
+  </div>`;
+}
+// A row in dealer_managers is created from the sign-up details. If the e-mail must be confirmed first, the details wait
+// in the login's metadata and the row is created at the first login.
+async function mgrEnsureRow(user, meta, email) {
+  const sb = getSupabase();
+  const got = await sb.from("dealer_managers").select("*").eq("id", user.id).maybeSingle();
+  if (got.data) return { ok: true, row: got.data };
+  const m = meta || (user.user_metadata && user.user_metadata.mgr_signup ? user.user_metadata : null);
+  if (!m) return { ok: false, none: true };
+  const ins = await sb.from("dealer_managers").insert({ id: user.id, full_name: m.full_name, phone: m.phone, email: email || user.email, manager_type: m.manager_type }).select().single();
+  if (ins.error) return { ok: false, error: "Couldn't save your manager account: " + ins.error.message };
+  return { ok: true, row: ins.data };
+}
+async function mgrSetSession(row) {
+  state.mgr.session = mgrSession(row); state.mgr.loaded = false;
+  try {     // a manager who is also a Spotter keeps their Spotter login too
+    const p = await getSupabase().from("spotter_accounts").select("*").eq("id", row.id).maybeSingle();
+    if (p.data && !state.spotterAuth.session) state.spotterAuth.session = spotterProfileToSession(p.data);
+  } catch (_) {}
+}
+async function mgrRegister(d) {
+  const sb = getSupabase(), email = String(d.mEmail).trim().toLowerCase();
+  const meta = { mgr_signup: true, full_name: String(d.mName).trim(), phone: String(d.mPhone).trim(), manager_type: mgrTypeFromLabel(d.mTypeL) };
+  const { data: su, error } = await sb.auth.signUp({ email, password: d.mPass, options: { data: meta } });
+  if (error && !/already/i.test(error.message)) return { ok: false, error: error.message };
+  let user = null;
+  if (!error && su && su.session) user = su.user;
+  else if (error || (su && su.user && Array.isArray(su.user.identities) && su.user.identities.length === 0)) {
+    const si = await sb.auth.signInWithPassword({ email, password: d.mPass });     // the e-mail is already used (for example by a Spotter)
+    if (si.error) return { ok: false, error: "That email already has an account. If it is yours, use the same password you chose before, or log in." };
+    user = si.data.user;
+  } else return { ok: true, confirm: true };
+  const r = await mgrEnsureRow(user, meta, email);
+  if (!r.ok) return { ok: false, error: r.error || "Couldn't create the manager account." };
+  await mgrSetSession(r.row);
+  return { ok: true };
+}
+async function mgrLogin(email, password) {
+  const sb = getSupabase();
+  const si = await sb.auth.signInWithPassword({ email: String(email).trim().toLowerCase(), password });
+  if (si.error) return { ok: false, error: "Incorrect email or password." };
+  const r = await mgrEnsureRow(si.data.user, null, null);
+  if (!r.ok) { await sb.auth.signOut(); return { ok: false, error: r.error || "That login isn't a dealer-manager account. Use the sign-up link you were sent." }; }
+  await mgrSetSession(r.row);
+  return { ok: true };
+}
+async function mgrLogout() {
+  try { await getSupabase().auth.signOut(); } catch (_) {}
+  state.mgr = mgrFresh(); state.mgr.view = "login"; state.spotterAuth.session = null; state.data = {};
+  state.screen = "mgr-auth"; render(); window.scrollTo(0, 0);
+}
+function bindMgrAuth() {
+  bindNav();
+  const M = state.mgr;
+  attachFieldListeners(document.querySelector(".screen"), () => render());
+  document.querySelectorAll('[data-role="switchview"]').forEach(a => a.addEventListener("click", e => {
+    e.preventDefault(); state.data = {}; M.error = ""; M.notice = ""; M.view = M.view === "login" ? "register" : "login"; render();
+  }));
+  const btn = document.querySelector('[data-role="authsubmit"]');
+  btn.addEventListener("click", async () => {
+    const reg = M.view === "register", fields = reg ? MGR_REG_FIELDS.concat([MGR_AGREE]) : MGR_LOGIN_FIELDS;
+    readVisibleFieldsIntoState(fields);
+    if (!validateStep(fields)) return;
+    const d = state.data, label = reg ? "Create manager account" : "Log in";
+    const fail = m => { M.error = m; M.notice = ""; btn.disabled = false; btn.textContent = label; render(); };
+    if (reg) {
+      if (d.mPass !== d.mPass2) return fail("Passwords don't match.");
+      if (String(d.mPass).length < 8) return fail("Password must be at least 8 characters.");
+      if (String(d.mPhone).replace(/\D/g, "").length < 9) return fail("Please enter a valid phone number.");
+    }
+    btn.disabled = true; btn.textContent = "Please wait…";
+    const r = reg ? await mgrRegister(d) : await mgrLogin(d.mlEmail, d.mlPass);
+    if (!r.ok) return fail(r.error);
+    if (r.confirm) { M.view = "login"; M.error = ""; M.notice = "Almost done: we sent a confirmation link to your email. Open it, then log in here."; state.data = {}; render(); return; }
+    try { logEvent(reg ? "manager_registered" : "manager_login"); } catch (_) {}
+    M.error = ""; M.notice = ""; state.data = {}; M.tab = "dealerships"; state.screen = "mgr-portal"; render(); window.scrollTo(0, 0);
+  });
+}
+
+/* ---------- the manager portal ---------- */
+async function mgrLoad() {
+  const sb = getSupabase(), M = state.mgr;
+  const [d, c, me] = await Promise.all([
+    sb.from("managed_dealerships").select("*").order("created_at"),
+    sb.from("manager_cars").select("*").order("created_at", { ascending: false }),
+    sb.from("dealer_managers").select("*").maybeSingle()
+  ]);
+  M.loadErr = [["dealerships", d], ["cars", c]].filter(([, r]) => r.error).map(([n, r]) => n + ": " + r.error.message).join(" · ");
+  M.dealerships = d.data || []; M.cars = c.data || [];
+  if (me.data) M.session = mgrSession(me.data);
+  M.loaded = true;
+}
+function mgrCarThumb(c) { const p = (c.photos || [])[0]; return p ? `<img loading="lazy" alt="" style="width:100%;height:100%;object-fit:cover;" src="${dnPhotoUrl(p)}">` : ""; }
+function mgrStatusBadge(s) { return `<span class="${dnBadgeClass(s === "active" || s === "approved" ? "verified" : s)}">${escapeHtml(s)}</span>`; }
+function screenMgrPortal() {
+  const M = state.mgr, S = M.session;
+  if (!S) return `${renderNav()}<div class="screen"><div class="empty-state">Please log in.</div></div>`;
+  const head = `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+      <div><h1 class="hl" style="font-size:24px;margin:0;text-align:left;">Dealer manager</h1><p class="help" style="margin:2px 0 0;">${escapeHtml(S.name)} · ${escapeHtml(mgrTypeLabel(S.type))} ${mgrStatusBadge(S.status)}</p></div>
+      <button class="btn btn-ghost" id="mgr_logout" style="width:auto;padding:8px 14px;font-size:12.5px;">Log out</button></div>`;
+  let body = "";
+  if (S.status === "pending") body = `<div class="info-box"><b>Waiting for approval.</b> AutoMarketer has your sign-up and will approve it shortly. When it is approved you can add dealerships and cars. <a href="${waLink("Hi AutoMarketer, I signed up as a dealer manager (" + S.email + ") and I'm waiting for approval.")}" target="_blank" rel="noopener">Message us on WhatsApp</a>.</div>`;
+  else if (S.status === "suspended") body = `<div class="err">This manager account is switched off. Please contact AutoMarketer.</div>`;
+  else if (!M.loaded) body = `<div class="empty-state">Loading…</div>`;
+  else if (M.sub === "dform") body = mgrDealershipForm();
+  else if (M.sub === "cform") body = mgrCarForm();
+  else {
+    const tabs = [["dealerships", `Dealerships (${M.dealerships.length}/${MGR.MAX_D})`], ["cars", `Cars (${M.cars.length})`], ["account", "My account"]];
+    body = (M.loadErr ? `<div class="err" style="margin-bottom:10px;">${escapeHtml(M.loadErr)}</div>` : "") +
+      `<div class="filter-row">${tabs.map(([k, l]) => `<div class="filter-chip ${M.tab === k ? "on" : ""}" data-mgrtab="${k}">${l}</div>`).join("")}</div>` +
+      (M.tab === "cars" ? mgrCarsTab() : M.tab === "account" ? mgrAccountTab() : mgrDealershipsTab());
+  }
+  return `${renderNav()}<div class="screen wide-wrap" style="padding-top:26px;max-width:860px;">${head}${body}</div>`;
+}
+function mgrDealershipsTab() {
+  const M = state.mgr, full = M.dealerships.length >= MGR.MAX_D;
+  return `<div class="info-box">You can look after up to <b>${MGR.MAX_D} dealerships</b>. Add each dealership once (with its company registration number), then post its cars.</div>
+    <div style="margin:0 0 12px;"><button class="btn btn-primary" id="mgr_add_d" style="width:auto;padding:11px 20px;" ${full ? "disabled" : ""}>${full ? "You have reached 5 dealerships" : "Add a dealership"}</button></div>
+    ${M.dealerships.map(d => {
+      const n = M.cars.filter(c => c.dealership_id === d.id).length;
+      return `<div class="lead-card" style="cursor:default;"><div class="lead-top"><span class="lid" style="font-size:14px;">${escapeHtml(d.dealership_name)}</span>${mgrStatusBadge(d.status)}</div>
+        <div class="lead-meta"><span>${escapeHtml(d.contact_person)}</span><span>${escapeHtml(d.phone)}</span>${d.email ? `<span>${escapeHtml(d.email)}</span>` : ""}</div>
+        <div class="kv"><span>${escapeHtml(d.city + ", " + d.province)}</span><span>Reg: ${escapeHtml(d.reg_number)}</span><span>${n} car${n === 1 ? "" : "s"}</span></div>
+        <div class="btn-row" style="margin-top:10px;padding-top:0;flex-wrap:wrap;">
+          <button class="btn btn-primary" data-mgrpost="${d.id}" style="padding:9px;font-size:12.5px;" ${d.status !== "active" ? "disabled" : ""}>Post a car</button>
+          <button class="btn btn-ghost" data-mgredit-d="${d.id}" style="padding:9px;font-size:12.5px;">Edit details</button></div></div>`;
+    }).join("") || `<div class="empty-state">No dealerships yet. Add your first one.</div>`}`;
+}
+function mgrCarsTab() {
+  const M = state.mgr, F = M.carFilter;
+  const list = M.cars.filter(c => !F || c.dealership_id === F);
+  const dn = id => { const d = M.dealerships.find(x => x.id === id); return d ? d.dealership_name : ""; };
+  return `<div class="adm-row" style="margin:0 0 12px;align-items:center;">
+      <button class="btn btn-primary" id="mgr_add_c" style="width:auto;padding:11px 20px;" ${M.dealerships.filter(d => d.status === "active").length ? "" : "disabled"}>Post a car</button>
+      <select class="ctrl" id="mgr_cf" style="max-width:260px;"><option value="">All dealerships</option>${M.dealerships.map(d => `<option value="${d.id}" ${F === d.id ? "selected" : ""}>${escapeHtml(d.dealership_name)}</option>`).join("")}</select></div>
+    ${M.dealerships.length ? "" : `<div class="info-box">Add a dealership first, then you can post its cars.</div>`}
+    ${list.map(c => `<div class="lead-card" style="cursor:default;"><div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;">
+        <div style="width:92px;height:64px;border-radius:8px;overflow:hidden;background:#eef1f3;flex:0 0 auto;">${mgrCarThumb(c)}</div>
+        <div style="flex:1 1 200px;min-width:0;"><div class="lead-top"><span class="lid" style="font-size:14px;">${escapeHtml(dnCarTitle(c))}</span></div>
+          <div class="lead-meta"><span class="tabnum">${escapeHtml(c.ref)}</span><span>${money(c.price)}</span><span>${escapeHtml(dn(c.dealership_id))}</span></div>
+          <div class="kv"><span>Spotter commission <b>${money(c.spotter_commission)}</b></span>${c.moved_to_dc_at ? `<span><b>Moved to Dealer Cars</b></span>` : ""}</div></div></div>
+      ${c.moved_to_dc_at ? "" : `<div class="adm-row"><div class="field"><label>Status</label><select class="ctrl" data-mgrstatus="${c.id}">${MGR.STATUSES.map(s => `<option ${c.status === s ? "selected" : ""}>${s}</option>`).join("")}</select></div>
+        <button class="btn btn-ghost" data-mgredit-c="${c.id}" style="width:auto;padding:10px 16px;font-size:13px;">Edit</button>
+        <button class="btn btn-ghost" data-mgrdel="${c.id}" style="width:auto;padding:10px 14px;font-size:13px;">Delete</button></div>`}</div>`).join("") || `<div class="empty-state">No cars yet.</div>`}`;
+}
+function mgrAccountTab() {
+  const S = state.mgr.session;
+  return `<div class="panel" style="margin:0;"><h4>Your details</h4>
+    <div class="detail-row"><span class="k">Name</span><span class="v">${escapeHtml(S.name)}</span></div>
+    <div class="detail-row"><span class="k">Phone</span><span class="v">${escapeHtml(S.phone)}</span></div>
+    <div class="detail-row"><span class="k">Email</span><span class="v">${escapeHtml(S.email)}</span></div>
+    <div class="detail-row"><span class="k">Type</span><span class="v">${escapeHtml(mgrTypeLabel(S.type))}</span></div>
+    <p class="help" style="margin:12px 0 0;">To change your details or type, message AutoMarketer on <a href="${waLink("Hi AutoMarketer, I'd like to change my dealer manager details (" + S.email + ").")}" target="_blank" rel="noopener">WhatsApp</a>.</p></div>`;
+}
+function mgrDealershipForm() {
+  const M = state.mgr, edit = !!M.editId;
+  return `<button class="link-btn" id="mgr_back" style="margin:0 0 10px;display:block;text-align:left;">← Back</button>
+    <h2 class="step-title">${edit ? "Edit dealership" : "Add a dealership"}</h2>
+    ${M.error ? `<div class="err" style="margin-bottom:14px;">${escapeHtml(M.error)}</div>` : ""}
+    <div id="stepFields">${MGR_D_FIELDS.filter(fieldVisible).map(renderField).join("")}</div>
+    <div class="btn-row"><button class="btn btn-primary" id="mgr_save_d">${edit ? "Save changes" : "Add dealership"}</button></div>`;
+}
+function mgrPhotosHtml() {
+  const P = state.mgr.photos;
+  return `<div class="section-heading">Photos</div>
+    <p class="help" style="margin:-4px 0 8px;">Add up to ${MGR.MAX_PHOTOS} photos. The first one is the cover. Show the front, sides, back, interior, dashboard and engine.</p>
+    <div class="mgr-photos">${P.map((p, i) => `<div class="mgr-ph"><img alt="" src="${p.url}">${i === 0 ? `<span class="mgr-cover">Cover</span>` : `<button type="button" class="mgr-mk" data-mgrcover="${i}">Make cover</button>`}<button type="button" class="rm" data-mgrrm="${i}" aria-label="Remove photo">✕</button></div>`).join("")}
+      ${P.length < MGR.MAX_PHOTOS ? `<label class="mgr-add">+<input type="file" accept="image/*" multiple data-mgrphotos="1" style="display:none;"></label>` : ""}</div>
+    <div class="help">${P.length}/${MGR.MAX_PHOTOS} photos</div>`;
+}
+function mgrCarForm() {
+  const M = state.mgr, edit = !!M.editId;
+  return `<button class="link-btn" id="mgr_back" style="margin:0 0 10px;display:block;text-align:left;">← Back</button>
+    <h2 class="step-title">${edit ? "Edit car" : "Post a car"}</h2>
+    ${M.error ? `<div class="err" style="margin-bottom:14px;">${escapeHtml(M.error)}</div>` : ""}
+    <div id="stepFields">${mgrCarFields().filter(fieldVisible).map(renderField).join("")}</div>
+    <div id="mgr_photos">${mgrPhotosHtml()}</div>
+    <div class="btn-row"><button class="btn btn-primary" id="mgr_save_c">${M.saving ? escapeHtml(M.saving) : edit ? "Save changes" : "Post car"}</button></div>`;
+}
+function mgrOpenDealerForm(id) {
+  const M = state.mgr, d = id ? M.dealerships.find(x => x.id === id) : null;
+  M.sub = "dform"; M.editId = id || null; M.error = "";
+  state.data = d ? { dName: d.dealership_name, dContact: d.contact_person, dPhone: d.phone, dEmail: d.email || "", dReg: d.reg_number, dProvince: d.province, dCity: d.city, dAddress: d.address || "", dNotes: d.notes || "" }
+                 : { dContact: M.session.name, dPhone: M.session.phone };
+  render(); window.scrollTo(0, 0);
+}
+function mgrOpenCarForm(dealerId, carId) {
+  const M = state.mgr, c = carId ? M.cars.find(x => x.id === carId) : null;
+  const d = M.dealerships.find(x => x.id === (c ? c.dealership_id : dealerId)) || M.dealerships.find(x => x.status === "active");
+  M.sub = "cform"; M.editId = carId || null; M.error = ""; M.saving = ""; M.lastDealer = d ? mgrDealerLabel(d) : "";
+  M.photos = c ? (c.photos || []).map(p => ({ path: p, url: dnPhotoUrl(p) })) : [];
+  state.data = c ? { mcDealer: d ? mgrDealerLabel(d) : "", mcMake: c.make, mcModel: c.model, mcVariant: c.variant || "", mcYear: String(c.year), mcMileage: c.mileage == null ? "" : String(c.mileage), mcPrice: String(c.price),
+      mcTrans: c.transmission || "", mcFuel: c.fuel_type || "", mcBody: c.body_type || "", mcColour: c.colour || "", mcProvince: c.province, mcCity: c.city, mcDesc: c.description, mcFeatures: c.features || "", mcComm: String(c.spotter_commission) }
+    : { mcDealer: d ? mgrDealerLabel(d) : "", mcProvince: d ? d.province : "", mcCity: d ? d.city : "" };
+  render(); window.scrollTo(0, 0);
+}
+async function mgrSaveDealership() {
+  const M = state.mgr, sb = getSupabase(), btn = document.getElementById("mgr_save_d");
+  readVisibleFieldsIntoState(MGR_D_FIELDS);
+  if (!validateStep(MGR_D_FIELDS)) return;
+  const d = state.data, fail = m => { M.error = m; render(); window.scrollTo(0, 0); };
+  if (String(d.dReg).trim().length < 4) return fail("Please enter the company registration number.");
+  if (String(d.dPhone).replace(/\D/g, "").length < 9) return fail("Please enter a valid phone number.");
+  const row = { dealership_name: d.dName.trim(), contact_person: d.dContact.trim(), phone: d.dPhone.trim(), email: (d.dEmail || "").trim() || null, province: d.dProvince, city: d.dCity.trim(),
+                address: (d.dAddress || "").trim() || null, reg_number: d.dReg.trim(), notes: (d.dNotes || "").trim() || null };
+  btn.disabled = true; btn.textContent = "Saving…";
+  const r = M.editId ? await sb.from("managed_dealerships").update(row).eq("id", M.editId) : await sb.from("managed_dealerships").insert(Object.assign({ manager_id: M.session.id }, row));
+  if (r.error) { btn.disabled = false; return fail(/at most 5/i.test(r.error.message) ? "You can look after at most 5 dealerships." : "Couldn't save: " + r.error.message); }
+  M.sub = null; M.editId = null; M.error = ""; M.tab = "dealerships"; state.data = {};
+  await mgrLoad(); render(); showToast("Dealership saved"); window.scrollTo(0, 0);
+}
+async function mgrAddPhotos(files) {
+  const M = state.mgr; let skipped = 0;
+  for (const f of Array.from(files)) {
+    if (M.photos.length >= MGR.MAX_PHOTOS) { skipped++; continue; }
+    if (!dnIsImageFile(f)) { skipped++; continue; }
+    try { const blob = await dnScaled(f, 1600, 0.82); if (blob) M.photos.push({ blob, url: URL.createObjectURL(blob) }); else skipped++; } catch (e) { console.error(e); skipped++; }
+  }
+  if (skipped) showToast(skipped + " file" + (skipped === 1 ? " was" : "s were") + " skipped (not a picture, or too many photos).");
+  readVisibleFieldsIntoState(mgrCarFields()); render();
+}
+async function mgrSaveCar() {
+  const M = state.mgr, sb = getSupabase(), fields = mgrCarFields(), btn = document.getElementById("mgr_save_c");
+  readVisibleFieldsIntoState(fields);
+  const fail = m => { M.error = m; M.saving = ""; render(); window.scrollTo(0, 0); };
+  if (!validateStep(fields)) return;
+  const d = state.data, dealer = M.dealerships.find(x => mgrDealerLabel(x) === d.mcDealer);
+  const year = Number(d.mcYear), price = Number(d.mcPrice), comm = Number(d.mcComm), km = String(d.mcMileage || "").trim() === "" ? null : Number(d.mcMileage);
+  if (!dealer) return fail("Choose the dealership.");
+  if (!(year >= 1950 && year <= new Date().getFullYear() + 1)) return fail("Check the year.");
+  if (!(price > 0)) return fail("Enter the asking price.");
+  if (!(comm >= 0 && comm <= 1000000)) return fail("The commission must be between R0 and R1 000 000.");
+  if (km !== null && !(km >= 0 && km <= 2000000)) return fail("Check the mileage.");
+  if (String(d.mcDesc).trim().length < 10) return fail("Please describe the car (at least 10 characters).");
+  if (!M.photos.length) return fail("Please add at least one photo.");
+  btn.disabled = true;
+  const uid = M.session.id, carKey = M.editId || (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36)), finalPaths = [], oldPaths = M.editId ? (M.cars.find(c => c.id === M.editId).photos || []) : [];
+  try {
+    let n = 0; const todo = M.photos.filter(p => p.blob).length;
+    for (const p of M.photos) {
+      if (p.path) { finalPaths.push(p.path); continue; }
+      n++; M.saving = `Uploading photo ${n} of ${todo}…`; btn.textContent = M.saving;
+      const path = `${uid}/${carKey}/${Math.random().toString(36).slice(2, 10)}.jpg`;
+      const up = await sb.storage.from("vehicle-photos").upload(path, p.blob, { contentType: "image/jpeg" });
+      if (up.error) throw new Error("Photo upload failed: " + up.error.message);
+      p.path = path; finalPaths.push(path);
+    }
+    btn.textContent = "Saving…";
+    const row = { dealership_id: dealer.id, make: d.mcMake.trim(), model: d.mcModel.trim(), variant: (d.mcVariant || "").trim() || null, year, mileage: km, price,
+      transmission: d.mcTrans || null, fuel_type: d.mcFuel || null, body_type: d.mcBody || null, colour: (d.mcColour || "").trim() || null,
+      province: d.mcProvince, city: d.mcCity.trim(), description: d.mcDesc.trim(), features: (d.mcFeatures || "").trim() || null, photos: finalPaths, spotter_commission: comm };
+    const r = M.editId ? await sb.from("manager_cars").update(row).eq("id", M.editId) : await sb.from("manager_cars").insert(row);
+    if (r.error) throw new Error(r.error.message);
+    const gone = oldPaths.filter(p => !finalPaths.includes(p) && p.indexOf(uid + "/") === 0);
+    if (gone.length) sb.storage.from("vehicle-photos").remove(gone).catch(() => {});
+  } catch (e) { console.error(e); btn.disabled = false; return fail(e.message || "Something went wrong. Please try again."); }
+  M.photos.forEach(p => { try { if (p.blob) URL.revokeObjectURL(p.url); } catch (_) {} });
+  M.sub = null; M.editId = null; M.photos = []; M.saving = ""; M.error = ""; M.tab = "cars"; state.data = {}; state.cars.loaded = false;
+  await mgrLoad(); render(); showToast("Car saved. Verified Spotters can see it now."); window.scrollTo(0, 0);
+}
+async function mgrDeleteCar(id) {
+  const M = state.mgr, c = M.cars.find(x => x.id === id); if (!c) return;
+  if (!confirm(`Delete ${dnCarTitle(c)} (${c.ref}) for good?`)) return;
+  const { error } = await getSupabase().from("manager_cars").delete().eq("id", id);
+  if (error) { showToast("Couldn't delete: " + error.message); return; }
+  const mine = (c.photos || []).filter(p => p.indexOf(M.session.id + "/") === 0);
+  if (mine.length) getSupabase().storage.from("vehicle-photos").remove(mine).catch(() => {});
+  state.cars.loaded = false; await mgrLoad(); render(); showToast("Car deleted");
+}
+function bindMgrPortal() {
+  bindNav();
+  const M = state.mgr; if (!M.session) return;
+  const lo = document.getElementById("mgr_logout"); if (lo) lo.addEventListener("click", mgrLogout);
+  if (M.session.status === "approved" && !M.loaded) { mgrLoad().then(() => { if (state.screen === "mgr-portal") render(); }).catch(e => { M.loaded = true; M.loadErr = String(e.message || e); if (state.screen === "mgr-portal") render(); }); return; }
+  if (M.session.status === "pending" && !M.checked) {      // maybe it was approved meanwhile
+    M.checked = true; getSupabase().from("dealer_managers").select("*").maybeSingle().then(r => { if (r.data && r.data.status !== M.session.status) { M.session = mgrSession(r.data); M.loaded = false; if (state.screen === "mgr-portal") render(); } }).catch(() => {});
+  }
+  const back = document.getElementById("mgr_back"); if (back) back.addEventListener("click", () => { M.sub = null; M.editId = null; M.error = ""; M.photos = []; state.data = {}; render(); });
+  document.querySelectorAll("[data-mgrtab]").forEach(b => b.addEventListener("click", () => { M.tab = b.getAttribute("data-mgrtab"); render(); }));
+  const ad = document.getElementById("mgr_add_d"); if (ad) ad.addEventListener("click", () => mgrOpenDealerForm(null));
+  document.querySelectorAll("[data-mgredit-d]").forEach(b => b.addEventListener("click", () => mgrOpenDealerForm(b.getAttribute("data-mgredit-d"))));
+  document.querySelectorAll("[data-mgrpost]").forEach(b => b.addEventListener("click", () => mgrOpenCarForm(b.getAttribute("data-mgrpost"), null)));
+  const ac = document.getElementById("mgr_add_c"); if (ac) ac.addEventListener("click", () => mgrOpenCarForm(M.carFilter || null, null));
+  document.querySelectorAll("[data-mgredit-c]").forEach(b => b.addEventListener("click", () => mgrOpenCarForm(null, b.getAttribute("data-mgredit-c"))));
+  document.querySelectorAll("[data-mgrdel]").forEach(b => b.addEventListener("click", () => mgrDeleteCar(b.getAttribute("data-mgrdel"))));
+  const cf = document.getElementById("mgr_cf"); if (cf) cf.addEventListener("change", () => { M.carFilter = cf.value; render(); });
+  document.querySelectorAll("[data-mgrstatus]").forEach(s => s.addEventListener("change", async () => {
+    const { error } = await getSupabase().from("manager_cars").update({ status: s.value }).eq("id", s.getAttribute("data-mgrstatus"));
+    if (error) { showToast("Couldn't update: " + error.message); return; }
+    const c = M.cars.find(x => x.id === s.getAttribute("data-mgrstatus")); if (c) c.status = s.value; state.cars.loaded = false; showToast("Status updated");
+  }));
+  if (M.sub === "dform") {
+    attachFieldListeners(document.getElementById("stepFields"), () => render());
+    const sv = document.getElementById("mgr_save_d"); if (sv) sv.addEventListener("click", mgrSaveDealership);
+  }
+  if (M.sub === "cform") {
+    attachFieldListeners(document.getElementById("stepFields"), () => {
+      const dl = M.dealerships.find(x => mgrDealerLabel(x) === state.data.mcDealer);
+      if (dl && state.data.mcDealer !== M.lastDealer) { state.data.mcProvince = dl.province; state.data.mcCity = dl.city; M.lastDealer = state.data.mcDealer; }
+      render();
+    });
+    const pe = document.getElementById("mgr_photos");
+    if (pe) {
+      const inp = pe.querySelector("[data-mgrphotos]"); if (inp) inp.addEventListener("change", e => { const f = Array.from(e.target.files || []); e.target.value = ""; if (f.length) mgrAddPhotos(f); });
+      pe.querySelectorAll("[data-mgrrm]").forEach(b => b.addEventListener("click", () => { readVisibleFieldsIntoState(mgrCarFields()); const i = Number(b.getAttribute("data-mgrrm")), p = M.photos[i]; try { if (p && p.blob) URL.revokeObjectURL(p.url); } catch (_) {} M.photos.splice(i, 1); render(); }));
+      pe.querySelectorAll("[data-mgrcover]").forEach(b => b.addEventListener("click", () => { readVisibleFieldsIntoState(mgrCarFields()); const i = Number(b.getAttribute("data-mgrcover")); M.photos.unshift(M.photos.splice(i, 1)[0]); render(); }));
+    }
+    const sv = document.getElementById("mgr_save_c"); if (sv) sv.addEventListener("click", mgrSaveCar);
+  }
+}
+
+/* ---------- Spotters: manager cars on the Cars page ---------- */
+function mcToCar(r, dealerNames) {
+  const photos = Array.isArray(r.photos) ? r.photos.filter(Boolean) : [];
+  return { id: r.id, ref: r.ref, seller_type: "dealer", deal_status: r.status, status: "Approved", dealer_name: dealerNames[r.dealership_id] || "Dealership", dealer_id: null,
+    make: r.make, model: r.model, variant: r.variant, year: r.year, mileage: r.mileage, price: r.price, transmission: r.transmission, fuel_type: r.fuel_type, body_type: r.body_type,
+    colour: r.colour, province: r.province, city: r.city, description: r.description, features: r.features, dream_rides_status: null,
+    cover_path: photos[0] || null, shot_count: photos.length, reviewed_at: r.created_at, created_at: r.created_at, _photos: photos, _mgr: true };
+}
+async function mgrLoadSpotterCars(C) {
+  try {
+    const sb = getSupabase();
+    const [mc, md] = await Promise.all([
+      sb.from("manager_cars").select("*").in("status", ["Available", "Pending deal", "Sold"]).is("moved_to_dc_at", null).order("created_at", { ascending: false }).limit(1000),
+      sb.from("manager_car_dealerships").select("id,dealership_name")
+    ]);
+    if (mc.error) { console.warn("manager cars", mc.error.message); return; }
+    const names = {}; (md.data || []).forEach(d => { names[d.id] = d.dealership_name; });
+    (mc.data || []).forEach(r => {
+      const c = mcToCar(r, names); C.list.push(c);
+      C.spotterTerms[c.id] = Number(r.spotter_commission);
+      state.cars.photos[c.id] = c._photos.map(p => ({ slot: "photo", path: p }));
+    });
+  } catch (e) { console.warn("manager cars", e); }
+}
+async function mgrFindCarByRef(ref) {
+  const { data } = await getSupabase().from("manager_cars").select("*").eq("ref", String(ref).toUpperCase()).is("moved_to_dc_at", null).maybeSingle();
+  if (!data) return null;
+  const nm = await getSupabase().from("manager_car_dealerships").select("id,dealership_name").eq("id", data.dealership_id).maybeSingle();
+  const c = mcToCar(data, nm.data ? { [nm.data.id]: nm.data.dealership_name } : {});
+  state.cars.spotterTerms[c.id] = Number(data.spotter_commission);
+  state.cars.photos[c.id] = c._photos.map(p => ({ slot: "photo", path: p }));
+  return c;
+}
+
+/* ---------- Admin → Managers ---------- */
+async function loadAdminMgr() {
+  const A = state.adminMgr, sb = getSupabase();
+  const [m, d, c] = await Promise.all([
+    sb.from("dealer_managers").select("*").order("created_at", { ascending: false }),
+    sb.from("managed_dealerships").select("*").order("created_at"),
+    sb.from("manager_cars").select("*").order("created_at", { ascending: false })
+  ]);
+  A.err = [["managers", m], ["dealerships", d], ["cars", c]].filter(([, r]) => r.error).map(([n, r]) => n + ": " + r.error.message).join(" · ");
+  A.managers = m.data || []; A.dealerships = d.data || []; A.cars = c.data || []; A.loaded = true;
+}
+const sqlText = s => s === null || s === undefined || s === "" ? "NULL::text" : "'" + String(s).replace(/'/g, "''") + "'::text";
+const sqlNum = (n, t) => n === null || n === undefined || n === "" ? `NULL::${t}` : `${Number(n)}::${t}`;
+const MGR_MOVE_STATUSES = ["Available", "Pending deal"];
+function mgrMovable() { return state.adminMgr.cars.filter(c => !c.moved_to_dc_at && MGR_MOVE_STATUSES.includes(c.status)); }
+// SQL for the DEALER CARS project: puts every manager car on Dealer Cars as an approved car.
+function mgrDcSql(cars) {
+  const url = p => /^https?:/.test(p) ? p : `${CONFIG.SUPABASE_URL}/storage/v1/object/public/vehicle-photos/${p.split("/").map(encodeURIComponent).join("/")}`;
+  const rows = cars.map(c => `  (${sqlText("DC-" + c.ref.slice(3))}, ${sqlText(c.make)}, ${sqlText(c.model)}, ${sqlText(c.variant)}, ${sqlNum(c.year, "integer")}, ${sqlNum(c.price, "numeric")}, ${sqlNum(c.mileage, "integer")}, ${sqlText(c.transmission)}, ${sqlText(c.fuel_type)}, ${sqlText(c.body_type)}, ${sqlText(c.colour)}, ${sqlText(c.province)}, ${sqlText(c.city)}, ${sqlText(c.description)}, ${sqlText(c.features)}, ARRAY[${(c.photos || []).map(p => sqlText(url(p))).join(", ")}]::text[])`);
+  return `-- Run this in the DEALER CARS Supabase project (SQL Editor -> New query -> paste -> Run).
+-- It puts ${cars.length} AutoMarketer manager car${cars.length === 1 ? "" : "s"} on Dealer Cars as approved cars. Running it twice does no harm (a car already there is skipped).
+do $$ begin
+  if not exists (select 1 from public.dealers where business_name = 'Dealer Cars') then
+    raise exception 'No dealer called "Dealer Cars" exists on this project. Cars cannot be added.';
+  end if;
+end $$;
+
+insert into public.vehicles (ref, dealer_id, make, model, variant, year, price, mileage, transmission, fuel_type, body_type, colour, province, city, description, features, photos, status, approved_at)
+select v.ref, d.id, v.make, v.model, v.variant, v.year, v.price, v.mileage, v.transmission, v.fuel_type, v.body_type, v.colour, v.province, v.city, v.description, v.features, v.photos, 'Approved', now()
+from (select id from public.dealers where business_name = 'Dealer Cars' order by created_at limit 1) d,
+(values
+${rows.join(",\n")}
+) as v(ref, make, model, variant, year, price, mileage, transmission, fuel_type, body_type, colour, province, city, description, features, photos)
+on conflict (ref) do nothing
+returning ref;
+`;
+}
+async function paintAdminMgr() {
+  const el = document.getElementById("ad_dn"); if (!el) return;
+  const A = state.adminMgr;
+  if (!A.loaded) { el.innerHTML = `<div class="empty-state">Loading managers…</div>`; try { await loadAdminMgr(); } catch (e) { A.err = String(e.message || e); A.loaded = true; } }
+  const el2 = document.getElementById("ad_dn"); if (!el2) return;
+  const link = dnLinkUrl("manager"), q = A.q.trim().toLowerCase();
+  const mname = id => { const m = A.managers.find(x => x.id === id); return m ? m.full_name : ""; };
+  const dname = id => { const d = A.dealerships.find(x => x.id === id); return d ? d.dealership_name : ""; };
+  const cars = A.cars.filter(c => (A.f === "all" ? true : A.f === "moved" ? !!c.moved_to_dc_at : !c.moved_to_dc_at) && (!q || [dnCarTitle(c), c.ref, dname(c.dealership_id), mname(c.manager_id)].join(" ").toLowerCase().includes(q)));
+  const movable = mgrMovable(), nMoved = A.cars.filter(c => c.moved_to_dc_at).length;
+  const mCard = m => {
+    const ds = A.dealerships.filter(d => d.manager_id === m.id), nc = A.cars.filter(c => c.manager_id === m.id).length;
+    return `<div class="lead-card" style="cursor:default;"><div class="lead-top"><span class="lid" style="font-size:14px;">${escapeHtml(m.full_name)}</span>${mgrStatusBadge(m.status)}</div>
+      <div class="lead-meta"><span>${escapeHtml(mgrTypeLabel(m.manager_type))}</span><span>${escapeHtml(m.phone)}</span><span>${escapeHtml(m.email)}</span></div>
+      <div class="kv"><span>${ds.length}/${MGR.MAX_D} dealerships</span><span>${nc} car${nc === 1 ? "" : "s"}</span><span>Joined ${fmtDate(new Date(m.created_at).getTime())}</span></div>
+      ${ds.length ? `<div class="kv" style="flex-direction:column;gap:2px;margin-top:8px;">${ds.map(d => `<span>• <b>${escapeHtml(d.dealership_name)}</b> · ${escapeHtml(d.city)}, ${escapeHtml(d.province)} · Reg ${escapeHtml(d.reg_number)} · ${(n => n + " car" + (n === 1 ? "" : "s"))(A.cars.filter(c => c.dealership_id === d.id).length)}${d.status !== "active" ? " · " + escapeHtml(d.status) : ""}</span>`).join("")}</div>` : ""}
+      <div class="btn-row" style="margin-top:12px;padding-top:0;flex-wrap:wrap;">
+        <button class="btn btn-ghost" data-mst="approved" data-id="${m.id}" style="padding:9px;font-size:12.5px;">Approve</button>
+        <button class="btn btn-ghost" data-mst="suspended" data-id="${m.id}" style="padding:9px;font-size:12.5px;">Suspend</button>
+        <button class="btn btn-ghost" data-mst="pending" data-id="${m.id}" style="padding:9px;font-size:12.5px;">Set to pending</button>
+        <a class="btn btn-wa" target="_blank" rel="noopener" style="padding:9px;font-size:12.5px;" href="${dnWa(m.phone, `Hi ${m.full_name.split(" ")[0]}, this is AutoMarketer about your dealer manager account.`)}">WhatsApp</a></div></div>`;
+  };
+  const cRow = c => {
+    const photo = (c.photos || [])[0];
+    return `<div class="lead-card" style="cursor:default;"><div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;">
+      <div style="width:92px;height:64px;border-radius:8px;overflow:hidden;background:#eef1f3;flex:0 0 auto;">${photo ? `<img loading="lazy" alt="" style="width:100%;height:100%;object-fit:cover;" src="${dnPhotoUrl(photo)}">` : ""}</div>
+      <div style="flex:1 1 200px;min-width:0;"><div class="lead-top"><span class="lid" style="font-size:14px;">${escapeHtml(dnCarTitle(c))}</span></div>
+        <div class="lead-meta"><span class="tabnum">${escapeHtml(c.ref)}</span><span>${money(c.price)}</span><span>${escapeHtml(dname(c.dealership_id))}</span><span>by ${escapeHtml(mname(c.manager_id))}</span></div>
+        ${c.moved_to_dc_at ? `<div class="kv"><span><b>Moved to Dealer Cars</b> as ${escapeHtml(c.dc_ref || "")}</span></div>` : ""}</div></div>
+      ${c.moved_to_dc_at ? "" : `<div class="adm-row"><div class="field"><label>Spotter commission (R)</label><input class="ctrl" type="number" min="0" step="100" inputmode="numeric" data-mcc="${c.id}" value="${Number(c.spotter_commission)}"></div>
+        <button class="btn btn-primary" data-mcsave="${c.id}" style="width:auto;padding:10px 16px;font-size:13px;">Save</button>
+        <div class="field"><label>Status</label><select class="ctrl" data-mcstatus="${c.id}">${MGR.STATUSES.map(s => `<option ${c.status === s ? "selected" : ""}>${s}</option>`).join("")}</select></div></div>`}</div>`;
+  };
+  el2.innerHTML = (A.err ? `<div class="err" style="margin-bottom:10px;">${escapeHtml(A.err)} <br>Run dealer_managers.sql in Supabase first.</div>` : "") +
+    `<div class="panel" style="margin:0 0 12px;"><h4>The link to send your managers</h4>
+      <p class="help" style="margin:0 0 8px;">It opens the dealer manager sign-up page. After they sign up, approve them below.</p>
+      <div class="adm-row"><input class="ctrl" readonly id="mgr_link" value="${escapeHtml(link)}" style="flex:1 1 260px;"><button class="btn btn-primary" id="mgr_copy" style="width:auto;padding:10px 16px;font-size:13px;">Copy link</button></div></div>
+     <h3 style="font-size:14px;color:var(--muted);margin:16px 0 8px;">Managers (${A.managers.length}${A.managers.some(m => m.status === "pending") ? ", " + A.managers.filter(m => m.status === "pending").length + " waiting for approval" : ""})</h3>
+     ${A.managers.map(mCard).join("") || `<div class="empty-state">No managers have signed up yet.</div>`}
+     <h3 style="font-size:14px;color:var(--muted);margin:22px 0 8px;">Cars posted by managers</h3>
+     <div class="panel" style="margin:0 0 12px;"><h4>Move to Dealer Cars</h4>
+       <p class="help" style="margin:0 0 10px;">When you and your partner are ready, this puts every manager car that is <b>Available</b> or <b>Pending deal</b> on Dealer Cars, where it appears like any other car. Their Spotter commissions carry over. Three steps: (1) prepare the SQL, (2) run it in the Dealer Cars Supabase, (3) come back and press “I have run it”.</p>
+       <button class="btn btn-ghost" id="mv_make" style="width:auto;padding:10px 16px;font-size:13px;" ${movable.length ? "" : "disabled"}>1. Prepare the SQL for ${movable.length} car${movable.length === 1 ? "" : "s"}</button>
+       <div id="mv_out" ${A.sql ? "" : "hidden"} style="margin-top:10px;"><textarea class="ctrl" id="mv_sql" readonly rows="8" style="font-family:monospace;font-size:12px;">${escapeHtml(A.sql)}</textarea>
+         <div class="adm-row"><button class="btn btn-ghost" id="mv_copy" style="width:auto;padding:10px 16px;font-size:13px;">2. Copy the SQL</button><button class="btn btn-ghost" id="mv_dl" style="width:auto;padding:10px 16px;font-size:13px;">Download .sql file</button>
+         <button class="btn btn-primary" id="mv_done" style="width:auto;padding:10px 16px;font-size:13px;">3. I have run it: mark ${A.moveIds.length} car${A.moveIds.length === 1 ? "" : "s"} as moved</button></div></div></div>
+     <div class="filter-row">${[["live", `On AutoMarketer (${A.cars.length - nMoved})`], ["moved", `Moved (${nMoved})`], ["all", `All (${A.cars.length})`]].map(([k, l]) => `<div class="filter-chip ${A.f === k ? "on" : ""}" data-mf="${k}">${l}</div>`).join("")}</div>
+     <div class="search-row"><input class="ctrl" id="mq" placeholder="Search car, reference, dealership or manager…" value="${escapeHtml(A.q)}"></div>
+     ${cars.map(cRow).join("") || `<div class="empty-state">No cars here.</div>`}`;
+  const again = () => paintAdminMgr(), sb = getSupabase();
+  const tabEl = document.querySelector('.admin-tab[data-tab="managers"]'); if (tabEl) { const p = A.managers.filter(m => m.status === "pending").length; tabEl.innerHTML = "Managers" + (p ? ` <span style="opacity:.8;">(${p})</span>` : ""); }
+  const cp = document.getElementById("mgr_copy"); if (cp) cp.addEventListener("click", () => dnCopy(link));
+  el2.querySelectorAll("[data-mst]").forEach(b => b.addEventListener("click", async () => {
+    const { error } = await sb.from("dealer_managers").update({ status: b.getAttribute("data-mst") }).eq("id", b.getAttribute("data-id"));
+    if (error) { showToast("Couldn't update: " + error.message); return; }
+    const m = A.managers.find(x => x.id === b.getAttribute("data-id")); if (m) m.status = b.getAttribute("data-mst"); state.cars.loaded = false; showToast("Updated"); again();
+  }));
+  el2.querySelectorAll("[data-mf]").forEach(b => b.addEventListener("click", () => { A.f = b.getAttribute("data-mf"); again(); }));
+  const qi = document.getElementById("mq"); if (qi) qi.addEventListener("input", () => { A.q = qi.value; const pos = qi.selectionStart; again().then(() => { const n = document.getElementById("mq"); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (_) {} } }); });
+  el2.querySelectorAll("[data-mcsave]").forEach(b => b.addEventListener("click", async () => {
+    const id = b.getAttribute("data-mcsave"), n = Number((el2.querySelector(`[data-mcc="${id}"]`) || {}).value);
+    if (!(n >= 0 && n <= 1000000)) { showToast("Enter an amount between R0 and R1 000 000."); return; }
+    const { error } = await sb.from("manager_cars").update({ spotter_commission: n }).eq("id", id);
+    if (error) { showToast("Couldn't save: " + error.message); return; }
+    const c = A.cars.find(x => x.id === id); if (c) c.spotter_commission = n; state.cars.loaded = false; showToast("Saved");
+  }));
+  el2.querySelectorAll("[data-mcstatus]").forEach(s => s.addEventListener("change", async () => {
+    const id = s.getAttribute("data-mcstatus"), { error } = await sb.from("manager_cars").update({ status: s.value }).eq("id", id);
+    if (error) { showToast("Couldn't update: " + error.message); return; }
+    const c = A.cars.find(x => x.id === id); if (c) c.status = s.value; state.cars.loaded = false; showToast("Status updated"); again();
+  }));
+  const mk = document.getElementById("mv_make");
+  if (mk) mk.addEventListener("click", () => { const m = mgrMovable(); A.moveIds = m.map(c => ({ id: c.id, dc_ref: "DC-" + c.ref.slice(3) })); A.sql = mgrDcSql(m); again(); });
+  const mc = document.getElementById("mv_copy"); if (mc) mc.addEventListener("click", () => { (navigator.clipboard ? navigator.clipboard.writeText(A.sql) : Promise.reject()).then(() => showToast("SQL copied"), () => { const t = document.getElementById("mv_sql"); if (t) { t.select(); showToast("Press Ctrl+C to copy"); } }); });
+  const dl = document.getElementById("mv_dl"); if (dl) dl.addEventListener("click", () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([A.sql], { type: "text/plain" })); a.download = "move_manager_cars_to_dealercars.sql"; document.body.appendChild(a); a.click(); a.remove(); });
+  const dn = document.getElementById("mv_done");
+  if (dn) dn.addEventListener("click", async () => {
+    if (!confirm(`Only press OK if you already ran the SQL in the Dealer Cars Supabase.\n\nThis marks ${A.moveIds.length} car(s) as moved: they disappear from the manager list here and show up as Dealer Cars cars with their commission.`)) return;
+    const { data, error } = await sb.rpc("admin_mark_cars_moved", { p: A.moveIds });
+    if (error) { showToast("Couldn't mark them: " + error.message); return; }
+    A.sql = ""; A.moveIds = []; state.cars.loaded = false; state.adminDC.loaded = false; await loadAdminMgr(); showToast((data || 0) + " cars marked as moved"); again();
+  });
+}
+
+/* ---------- Trucks & Contracts page: the presentation ---------- */
+const TC_DECK = "trucks-presentation.html";      // the presentation file sits next to index.html; replace it any time to update the page
+function tcDeckHtml() {
+  return `<div class="panel tc-deck" style="width:100%;max-width:980px;box-sizing:border-box;margin:26px auto 0;">
+    <h4 style="margin:0 0 4px;">See how it works</h4>
+    <p class="help" style="margin:0 0 12px;">A short presentation. Slide through it here, or open it full screen.</p>
+    <div id="tc_deck_box"><div class="empty-state">Loading the presentation…</div></div></div>`;
+}
+async function tcBindDeck() {
+  const box = document.getElementById("tc_deck_box"); if (!box) return;
+  let ok = false;
+  if (location.protocol !== "file:") try { const r = await fetch(TC_DECK, { method: "HEAD", cache: "no-store" }); ok = r.ok && /html/i.test(r.headers.get("content-type") || "text/html"); } catch (_) {}
+  const box2 = document.getElementById("tc_deck_box"); if (!box2) return;
+  if (!ok) { box2.innerHTML = `<div class="empty-state">The presentation is being finalised and will appear here soon.</div>`; return; }
+  box2.innerHTML = `<div class="tc-deck-frame"><iframe id="tc_deck_if" src="${TC_DECK}" title="Trucks and Contracts presentation" loading="lazy" allowfullscreen></iframe></div>
+    <div class="adm-row" style="margin-top:10px;"><button class="btn btn-primary" id="tc_deck_fs" style="width:auto;padding:10px 18px;font-size:13px;">Full screen</button>
+    <a class="btn btn-ghost" href="${TC_DECK}" target="_blank" rel="noopener" style="width:auto;padding:10px 18px;font-size:13px;">Open in a new tab</a></div>`;
+  const fs = document.getElementById("tc_deck_fs");
+  if (fs) fs.addEventListener("click", () => { const f = document.getElementById("tc_deck_if"); try { (f.requestFullscreen || f.webkitRequestFullscreen).call(f); } catch (_) { window.open(TC_DECK, "_blank", "noopener"); } });
+}
+
 /* ================================== ROUTER ================================= */
 function render() {
   const app = document.getElementById("app");
+  if (state.screen === "mgr-portal" && !state.mgr.session) { state.mgr.view = "login"; state.screen = "mgr-auth"; }
   if (["dealerships", "dealer-profile", "dealer-portal", "dealer-add", "spotter-add", "seller-intro", "seller-add", "seller-done"].includes(state.screen)) state.screen = "landing";   // posting cars was switched off: cars come from Dealer Cars
   if ((state.screen === "cars" || state.screen === "car") && !dnApproved()) {      // visitors and not-yet-verified Spotters: Dealer Cars
     dnLeaveToDealerCars(state.screen === "car" ? (state.cars.openRef || ((dnCurrentCar() || {}).ref)) : null, false); return;
@@ -5870,6 +6471,8 @@ function render() {
     case "dealers": html = screenDealers(); break;
     case "dealer-done": html = screenDealerDone(); break;
     case "dealer-auth": html = screenDealerAuth(); break;
+    case "mgr-auth": html = screenMgrAuth(); break;
+    case "mgr-portal": html = screenMgrPortal(); break;
     case "dealer-portal": html = screenDealerPortal(); break;
     case "dealer-add": html = screenDealerAdd(); break;
     case "spotter-add": html = screenDealerAdd(); break;
@@ -5900,7 +6503,7 @@ function render() {
   app.innerHTML = html;
   const modalRoot = document.getElementById("modal-root");
   if (modalRoot) modalRoot.innerHTML = state.modal ? renderModal() : "";
-  const WIDE_SCREENS = ["landing", "about", "services", "other-services", "spotters", "dreamrides", "coming-soon", "cars", "car", "dealers", "seller-intro", "seller-done", "dealerships", "dealer-profile", "tc-home", "tc-auth", "tc-portal", "tc-company", "admin"];
+  const WIDE_SCREENS = ["landing", "about", "services", "other-services", "spotters", "dreamrides", "coming-soon", "cars", "car", "dealers", "seller-intro", "seller-done", "dealerships", "dealer-profile", "tc-home", "tc-auth", "tc-portal", "tc-company", "admin", "mgr-auth", "mgr-portal"];
   app.classList.toggle("app-wide", WIDE_SCREENS.includes(state.screen));
   document.body.classList.toggle("wide-body", WIDE_SCREENS.includes(state.screen));
   switch (state.screen) {
@@ -5915,6 +6518,8 @@ function render() {
     case "dealers": bindDealers(); break;
     case "dealer-done": bindDealerDone(); break;
     case "dealer-auth": bindDealerAuth(); break;
+    case "mgr-auth": bindMgrAuth(); break;
+    case "mgr-portal": bindMgrPortal(); break;
     case "dealer-portal": bindDealerPortal(); break;
     case "dealer-add": bindDealerAdd(); break;
     case "spotter-add": bindDealerAdd(); break;
@@ -6158,13 +6763,16 @@ function screenTcHome() {
       ${card("contract", "I hold contracts", ["Register your company and list your contracts"])}
     </div>
     <p class="help" style="text-align:center;margin:18px auto 6px;max-width:520px;">Your contact details are never shown to anyone. AutoMarketer makes every introduction.</p>
+    <h3 style="text-align:center;font-size:18px;margin:28px 0 4px;">How it works</h3>
+    <div style="display:flex;justify-content:center;">${dnTruckContractsHtml()}</div>
+    ${tcDeckHtml()}
     <div class="sell-cta" style="margin-top:14px;">Questions? <a href="https://wa.me/${CONFIG.AUTOMARKETER_WHATSAPP_NUMBER}" target="_blank" rel="noopener"><b>Ask us on WhatsApp →</b></a></div>
   </div>
   ${renderFooter()}`;
 }
 function tcOpenAuth(kind, view) { const T = tcS(); T.kind = kind; T.view = view; T.error = ""; state.data = {}; state.screen = "tc-auth"; render(); }
 function bindTcHome() {
-  bindNav(); bindFooterLinks();
+  bindNav(); bindFooterLinks(); tcBindDeck();
   document.querySelectorAll("[data-tcgo]").forEach(b => b.addEventListener("click", () => {
     const g = b.getAttribute("data-tcgo");
     if (g === "portal") { state.screen = "tc-portal"; render(); }
