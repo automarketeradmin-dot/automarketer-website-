@@ -1275,7 +1275,7 @@ async function restoreSession() {
     if (adminRow || !lookErr) break;
     await new Promise(res => setTimeout(res, 700));
   }
-  if (adminRow) { state.admin.authed = true; return; }
+  if (adminRow) { state.admin.authed = true; state.admin.uid = session.user.id; return; }
   try { const mr = await sb.from("dealer_managers").select("*").eq("id", session.user.id).maybeSingle(); if (mr.data) state.mgr.session = mgrSession(mr.data); } catch (e) { console.warn("manager session", e); }
   let profile = null;
   for (let i = 0; i < 3; i++) {
@@ -2989,6 +2989,7 @@ function bindAdminLogin() {
     const { data: adminRow } = await sb.from("admin_users").select("id").maybeSingle();
     if (!adminRow) { await sb.auth.signOut(); return fail("This account doesn't have staff access."); }
     state.admin.authed = true; state.screen = "admin"; state.admin.tab = "overview";
+    try { const { data: { session: ss } } = await sb.auth.getSession(); state.admin.uid = ss && ss.user ? ss.user.id : null; } catch (_) {}
     await loadAdminLeads(); render();
   };
   document.getElementById("ad_login").addEventListener("click", go);
@@ -6389,6 +6390,7 @@ async function mgrFindCarByRef(ref) {
 }
 
 /* ---------- Admin → Managers ---------- */
+const NOT_SAVED = "NOT saved. This browser is logged in as a different account than the admin (for example your Spotter login in another tab). Log out, log in again as admin, and test the Spotter side in a private window.";
 async function loadAdminMgr() {
   const A = state.adminMgr, sb = getSupabase();
   const [m, d, c, tm, ms] = await Promise.all([
@@ -6495,8 +6497,9 @@ async function paintAdminMgr() {
   const tabEl = document.querySelector('.admin-tab[data-tab="managers"]'); if (tabEl) { const p = mgrAdminBadgeCount(); tabEl.innerHTML = "Managers" + (p ? ` <span style="opacity:.8;">(${p})</span>` : ""); }
   const cp = document.getElementById("mgr_copy"); if (cp) cp.addEventListener("click", () => dnCopy(link));
   el2.querySelectorAll("[data-mst]").forEach(b => b.addEventListener("click", async () => {
-    const { error } = await sb.from("dealer_managers").update({ status: b.getAttribute("data-mst") }).eq("id", b.getAttribute("data-id"));
+    const { data: dd, error } = await sb.from("dealer_managers").update({ status: b.getAttribute("data-mst") }).eq("id", b.getAttribute("data-id")).select("id");
     if (error) { showToast("Couldn't update: " + error.message); return; }
+    if (!dd || !dd.length) { showToast(NOT_SAVED); return; }
     const m = A.managers.find(x => x.id === b.getAttribute("data-id")); if (m) m.status = b.getAttribute("data-mst"); state.cars.loaded = false; showToast("Updated"); again();
   }));
   el2.querySelectorAll("[data-mf]").forEach(b => b.addEventListener("click", () => { A.f = b.getAttribute("data-mf"); again(); }));
@@ -6504,20 +6507,24 @@ async function paintAdminMgr() {
   el2.querySelectorAll("[data-mcsave]").forEach(b => b.addEventListener("click", async () => {
     const id = b.getAttribute("data-mcsave"), n = Number((el2.querySelector(`[data-mcc="${id}"]`) || {}).value);
     if (!(n >= 0 && n <= 1000000)) { showToast("Enter an amount between R0 and R1 000 000."); return; }
-    const { error } = await sb.from("manager_cars").update({ spotter_commission: n }).eq("id", id);
+    const { data: dd, error } = await sb.from("manager_cars").update({ spotter_commission: n }).eq("id", id).select("id");
     if (error) { showToast("Couldn't save: " + error.message); return; }
-    const c = A.cars.find(x => x.id === id); if (c) c.spotter_commission = n; state.cars.loaded = false; showToast("Saved");
+    if (!dd || !dd.length) { showToast(NOT_SAVED); return; }
+    const c = A.cars.find(x => x.id === id); if (c) c.spotter_commission = n; state.cars.loaded = false;
+    showToast(c && (c.commission_status || "Approved") !== "Approved" ? "Saved. Spotters will see it once you approve this car's commission." : "Saved. Spotters now see " + money(n) + " on this car."); again();
   }));
   el2.querySelectorAll("[data-mcstatus]").forEach(s => s.addEventListener("change", async () => {
-    const id = s.getAttribute("data-mcstatus"), { error } = await sb.from("manager_cars").update({ status: s.value }).eq("id", id);
+    const id = s.getAttribute("data-mcstatus"), { data: dd, error } = await sb.from("manager_cars").update({ status: s.value }).eq("id", id).select("id");
     if (error) { showToast("Couldn't update: " + error.message); return; }
+    if (!dd || !dd.length) { showToast(NOT_SAVED); return; }
     const c = A.cars.find(x => x.id === id); if (c) c.status = s.value; state.cars.loaded = false; showToast("Status updated"); again();
   }));
   const setStatus = async (id, status, termsPatch, msg) => {
     const c = A.cars.find(x => x.id === id); if (!c) return;
     if (termsPatch) { const r0 = await sb.from("manager_car_terms").upsert(Object.assign({ car_id: id, manager_id: c.manager_id }, termsPatch), { onConflict: "car_id" }); if (r0.error) { showToast("Couldn't save: " + r0.error.message); return; } }
-    const r = await sb.from("manager_cars").update({ commission_status: status }).eq("id", id);
+    const r = await sb.from("manager_cars").update({ commission_status: status }).eq("id", id).select("id");
     if (r.error) { showToast("Couldn't update: " + r.error.message); return; }
+    if (!r.data || !r.data.length) { showToast(NOT_SAVED); return; }
     state.cars.loaded = false; await loadAdminMgr(); showToast(msg); again();
   };
   el2.querySelectorAll("[data-mcapprove]").forEach(b => b.addEventListener("click", () => setStatus(b.getAttribute("data-mcapprove"), "Approved", { counter_commission: null }, "Approved. Verified Spotters can now see the car.")));
@@ -8068,6 +8075,19 @@ document.addEventListener("click", (e) => {
     if (saved) { state.cookie.decided = true; state.cookie.analytics = !!saved.analytics; }
   } catch (e) {}
   try { await restoreSession(); if (state.admin.authed) await loadAdminLeads(); } catch (e) { console.error("restoreSession", e); }
+  try {
+    getSupabase().auth.onAuthStateChange((ev, sess) => {
+      // The login is shared by every tab of this browser. If someone (you, testing as a Spotter) logs in as another account in a second tab,
+      // this tab would keep showing the admin screen while every save is made as that other account, and Supabase would refuse it.
+      if (!state.admin.authed || !state.admin.uid) return;
+      const uid = sess && sess.user ? sess.user.id : null;
+      if (uid === state.admin.uid) return;
+      state.admin.authed = false; state.admin.uid = null; state.admin.leads = []; state.adminDN.loaded = false; state.adminMgr.loaded = false;
+      if (state.screen === "admin") state.screen = "admin-login";
+      showToast("You were signed out of the admin area: another account logged in on this browser. Log in again as admin.");
+      render();
+    });
+  } catch (e) { console.warn("auth listener", e); }
   try { dnApplyHash(); } catch (e) { console.error("route", e); }
   window.addEventListener("hashchange", dnOnHashChange);
   logEvent("visit", { source: state.source });
