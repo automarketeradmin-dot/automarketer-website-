@@ -680,6 +680,18 @@ select{appearance:none;-webkit-appearance:none;background-image:url("data:image/
 .badge.intouch{background:var(--primary-teal-tint);color:var(--primary-teal-dark);}
 .badge.matched{background:rgba(46,143,92,.14);color:var(--good);}
 .badge.hiredout,.badge.filled{background:var(--gray-light);color:var(--text-secondary);}
+.badge.pendingapproval,.badge.counteroffered,.badge.docsrequested{background:rgba(184,121,30,.14);color:var(--warn);}
+.badge.docsreceived{background:var(--primary-teal-tint);color:var(--primary-teal-dark);}
+.badge.released{background:rgba(46,143,92,.14);color:var(--good);}
+.mgr-thread{display:grid;gap:8px;max-height:340px;overflow:auto;}
+.mgr-msg{background:var(--gray-light);border-radius:10px;padding:9px 12px;font-size:13.5px;line-height:1.5;max-width:92%;overflow-wrap:anywhere;}
+.mgr-msg.mine{background:var(--primary-teal-tint);justify-self:end;}
+.mgr-msg-h{font-size:11.5px;color:var(--text-secondary);margin-bottom:2px;}
+.tc-stages{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 2px;}
+.tc-stage{font-size:11.5px;padding:4px 10px;border-radius:999px;background:var(--gray-light);color:var(--text-secondary);}
+.tc-stage.done{background:rgba(46,143,92,.14);color:var(--good);}
+.tc-stage.now{background:var(--primary-teal);color:#fff;}
+.tc-hint{font-size:12.5px;color:var(--text-secondary);margin:8px 0 0;line-height:1.5;}
 
 /* ==========================================================================
    DESIGN REFRESH (7 Nov) — cleaner, more confident, still the AutoMarketer teal.
@@ -3935,7 +3947,7 @@ function dnSpotterPanel(c) {
   if (c.deal_status === "Sold") return "";
   const term = state.cars.spotterTerms[c.id];
   const comm = term !== undefined
-    ? `<div class="comm-big tabnum">${money(term)}</div><p class="help" style="margin:2px 0 12px;">${c.seller_type === "private" ? "What you earn as the Spotter who brings the buyer, if the car sells. Set by AutoMarketer." : "Set by AutoMarketer for this vehicle."}</p>`
+    ? `<div class="comm-big tabnum">${money(term)}</div><p class="help" style="margin:2px 0 12px;">${c.seller_type === "private" ? "What you earn as the Spotter who brings the buyer, if the car sells. Set by AutoMarketer." : "Set by AutoMarketer for this vehicle, at the full asking price. If the price is negotiated down, AutoMarketer still works out a fair commission for you."}</p>`
     : `<p style="font-size:13.5px;margin:0 0 12px;color:var(--text-secondary);">The commission on this vehicle is still to be confirmed by AutoMarketer.</p>`;
   if (c.seller_type !== "private") return `<div class="panel spotter"><h4>Spotter commission</h4>${comm}<button class="btn btn-primary" id="car_client">I have a client for this car</button></div>`;
   if (state.cars.sentSp === c.id) return `<div class="panel spotter"><div class="sent-box">
@@ -4199,23 +4211,23 @@ const DN_SPOTTER_CAR_STEPS = [
   "AutoMarketer follows up with your client and keeps you updated on your dashboard",
   "Tap Share on a car to send a buyer its public Dealer Cars page. Buyers never see a commission"
 ];
-const DN_SPOTTER_CAR_NOTE = "AutoMarketer sets the commission on each car. It is only shown to verified Spotters, never to buyers. Cars come from Dealer Cars: Spotters can no longer post cars.";
+const DN_SPOTTER_CAR_NOTE = "AutoMarketer sets the commission on each car. It is only shown to verified Spotters, never to buyers. Commissions are at the full asking price: if a car sells for less after negotiation, AutoMarketer still works out a fair commission for you. Cars come from Dealer Cars: Spotters can no longer post cars.";
 
 /* ------------------------------ TRUCK CONTRACTS: how it works (shown on the Contracts "Coming soon" page) ------------------------------ */
 function dnTruckContractsHtml() {
   const col = (title, steps) => `<div class="panel" style="margin:0;text-align:left;"><h4>${title}</h4>${renderProcessSteps(steps)}</div>`;
   return `<div style="width:100%;max-width:640px;display:grid;gap:14px;margin:6px 0 16px;">
     ${col("If you have a truck", [
-      "Tell us about your truck: type, make, model, year, payload, where it works and when it is available",
-      "We collect those details and put them together as a Truck Pack",
-      "We match your Truck Pack to a contract that suits it"
+      "List the basics: the type of truck, make, model, year and where it is located",
+      "Fill in your Truck Pack in your own time: the driver, goods-in-transit (GIT) cover and insurance. It stays private",
+      "When a contract holder requests your Truck Pack, AutoMarketer asks you for the documents, checks them and releases your details to that company only"
     ])}
     ${col("If you have a contract", [
-      "Tell us about the contract: the work, the area, how long it runs and the trucks and payload it needs",
-      "We put those details together as a Contract Pack",
-      "We match your Contract Pack to a truck that suits the contract"
+      "Post the contract with brief details: the work, the area, when it starts and the rate",
+      "When a truck owner asks whether it is still available, AutoMarketer asks for the documents it needs",
+      "After the documents are checked, the full requirements and description are released to that truck owner only"
     ])}
-    <p class="help" style="margin:0;text-align:center;">Matches depend on suitable trucks and contracts being available in our network.</p>
+    <p class="help" style="margin:0;text-align:center;">Everything works through requests, and AutoMarketer always sits in the middle. Contact details are never shown to anyone.</p>
   </div>`;
 }
 
@@ -5449,7 +5461,7 @@ function dnAdminCarsVisible() { return state.adminDN.cars.filter(c => DN.DEALERS
 function dnTabBadge(tab) {
   if (tab === "trucks") return tcAdminBadge();
   const A = state.adminDN; if (!A.loaded) return "";
-  if (tab === "managers") { const p = state.adminMgr.loaded ? state.adminMgr.managers.filter(m => m.status === "pending").length : 0; return p ? ` <span style="opacity:.8;">(${p})</span>` : ""; }
+  if (tab === "managers") { const p = mgrAdminBadgeCount(); return p ? ` <span style="opacity:.8;">(${p})</span>` : ""; }
   const n = tab === "dealers" ? A.dealers.filter(d => d.status === "Pending").length
           : tab === "cars" ? (state.adminDC.loaded ? state.adminDC.cars.filter(c => !state.adminDC.terms[c.ref]).length : 0)
           : tab === "inquiries" ? dnAdminInquiriesVisible().filter(q => dnNeedsAction(q)).length : 0;
@@ -5463,7 +5475,7 @@ async function bindAdminDN() {
   if (!el) return;
   if (tab === "trucks") { await tcBindAdminTab(); return; }
   if (tab === "managers") { await paintAdminMgr(); return; }
-  if (!state.adminMgr.loaded) loadAdminMgr().then(() => { const t = document.querySelector('.admin-tab[data-tab="managers"]'); const p = state.adminMgr.managers.filter(m => m.status === "pending").length; if (t) t.innerHTML = "Managers" + (p ? ` <span style="opacity:.8;">(${p})</span>` : ""); }).catch(() => {});
+  if (!state.adminMgr.loaded) loadAdminMgr().then(() => { const t = document.querySelector('.admin-tab[data-tab="managers"]'); const p = mgrAdminBadgeCount(); if (t) t.innerHTML = "Managers" + (p ? ` <span style="opacity:.8;">(${p})</span>` : ""); }).catch(() => {});
   if (!state.adminDN.loaded) await loadAdminDN();
   if (!tcAdminS().loaded) tcLoadAdmin().then(() => { const t = document.querySelector('.admin-tab[data-tab="trucks"]'); if (t) t.innerHTML = "Trucks" + tcAdminBadge(); }).catch(() => {});
   if (tab === "dealers") paintAdminDealers();
@@ -5889,7 +5901,7 @@ const MGR = { MAX_D: 5, MAX_PHOTOS: 12, TYPES: [["spotter", "Spotter"], ["salesp
 const MGR_BODY = ["Hatchback", "Sedan", "SUV", "Bakkie", "Coupe", "Convertible", "Van", "Station wagon", "Other"];
 const mgrFresh = () => ({ session: null, view: "register", error: "", notice: "", tab: "dealerships", loaded: false, loadErr: "", dealerships: [], cars: [], sub: null, editId: null, photos: [], busy: false, carFilter: "", lastDealer: "", saving: "" });
 state.mgr = mgrFresh();
-state.adminMgr = { loaded: false, managers: [], dealerships: [], cars: [], err: "", f: "live", q: "", sql: "", moveIds: [] };
+state.adminMgr = { loaded: false, managers: [], dealerships: [], cars: [], terms: {}, msgs: [], openMsg: null, err: "", f: "live", q: "", sql: "", moveIds: [] };
 const mgrTypeLabel = t => (MGR.TYPES.find(x => x[0] === t) || [0, t])[1];
 const mgrSession = r => ({ id: r.id, name: r.full_name, phone: r.phone, email: r.email, type: r.manager_type, status: r.status });
 const mgrTypeFromLabel = l => (MGR.TYPES.find(x => x[1] === l) || [""])[0];
@@ -5942,8 +5954,9 @@ function mgrCarFields() {
     { id: "h_desc", type: "heading", label: "Description" },
     { id: "mcDesc", label: "Description", type: "textarea", required: true, placeholder: "Condition, service history, extras, anything a buyer should know (at least 10 characters)" },
     { id: "mcFeatures", label: "Features", type: "textarea", required: false, placeholder: "One per line or separated by commas" },
-    { id: "h_comm", type: "heading", label: "Commission" },
-    { id: "mcComm", label: "Spotter commission on this car (R)", type: "number", required: true, help: "What a Spotter earns if their buyer buys this car. Verified Spotters see this amount." }
+    { id: "h_comm", type: "heading", label: "Commission (at the full asking price)" },
+    { id: "mcTotal", label: "The whole commission on this car (R)", type: "number", required: true, help: "The full commission you and AutoMarketer receive if this car sells at the asking price. Private: only you and AutoMarketer see this. Spotters never do." },
+    { id: "mcComm", label: "What you will give a Spotter (R)", type: "number", required: true, help: "How much of it you are willing to give the Spotter who brings the buyer. AutoMarketer approves it first: Spotters only see the car once it is approved." }
   ];
 }
 
@@ -6044,11 +6057,15 @@ function bindMgrAuth() {
 /* ---------- the manager portal ---------- */
 async function mgrLoad() {
   const sb = getSupabase(), M = state.mgr;
-  const [d, c, me] = await Promise.all([
+  const [d, c, me, tm, ms] = await Promise.all([
     sb.from("managed_dealerships").select("*").order("created_at"),
     sb.from("manager_cars").select("*").order("created_at", { ascending: false }),
-    sb.from("dealer_managers").select("*").maybeSingle()
+    sb.from("dealer_managers").select("*").maybeSingle(),
+    sb.from("manager_car_terms").select("*"),
+    sb.from("manager_messages").select("*").order("created_at")
   ]);
+  M.terms = {}; (tm.data || []).forEach(t => { M.terms[t.car_id] = t; }); M.msgs = ms.data || [];
+  M.commErr = tm.error || ms.error ? "Commission approval and messages need the new database step (manager_commissions.sql)." : "";
   M.loadErr = [["dealerships", d], ["cars", c]].filter(([, r]) => r.error).map(([n, r]) => n + ": " + r.error.message).join(" · ");
   M.dealerships = d.data || []; M.cars = c.data || [];
   if (me.data) M.session = mgrSession(me.data);
@@ -6069,10 +6086,11 @@ function screenMgrPortal() {
   else if (M.sub === "dform") body = mgrDealershipForm();
   else if (M.sub === "cform") body = mgrCarForm();
   else {
-    const tabs = [["dealerships", `Dealerships (${M.dealerships.length}/${MGR.MAX_D})`], ["cars", `Cars (${M.cars.length})`], ["account", "My account"]];
+    const unread = (M.msgs || []).filter(m => m.from_admin && !m.read_at).length, waiting = M.cars.filter(c => !c.moved_to_dc_at && c.commission_status && c.commission_status !== "Approved" && c.commission_status !== "Pending approval").length;
+    const tabs = [["dealerships", `Dealerships (${M.dealerships.length}/${MGR.MAX_D})`], ["cars", `Cars (${M.cars.length})${waiting ? " •" : ""}`], ["messages", `Messages${unread ? " (" + unread + ")" : ""}`], ["account", "My account"]];
     body = (M.loadErr ? `<div class="err" style="margin-bottom:10px;">${escapeHtml(M.loadErr)}</div>` : "") +
       `<div class="filter-row">${tabs.map(([k, l]) => `<div class="filter-chip ${M.tab === k ? "on" : ""}" data-mgrtab="${k}">${l}</div>`).join("")}</div>` +
-      (M.tab === "cars" ? mgrCarsTab() : M.tab === "account" ? mgrAccountTab() : mgrDealershipsTab());
+      (M.tab === "cars" ? mgrCarsTab() : M.tab === "messages" ? mgrMessagesTab() : M.tab === "account" ? mgrAccountTab() : mgrDealershipsTab());
   }
   return `${renderNav()}<div class="screen wide-wrap" style="padding-top:26px;max-width:860px;">${head}${body}</div>`;
 }
@@ -6102,9 +6120,10 @@ function mgrCarsTab() {
         <div style="width:92px;height:64px;border-radius:8px;overflow:hidden;background:#eef1f3;flex:0 0 auto;">${mgrCarThumb(c)}</div>
         <div style="flex:1 1 200px;min-width:0;"><div class="lead-top"><span class="lid" style="font-size:14px;">${escapeHtml(dnCarTitle(c))}</span></div>
           <div class="lead-meta"><span class="tabnum">${escapeHtml(c.ref)}</span><span>${money(c.price)}</span><span>${escapeHtml(dn(c.dealership_id))}</span></div>
-          <div class="kv"><span>Spotter commission <b>${money(c.spotter_commission)}</b></span>${c.moved_to_dc_at ? `<span><b>Moved to Dealer Cars</b></span>` : ""}</div></div></div>
+          ${mgrCommBlock(c)}${c.moved_to_dc_at ? `<div class="kv"><span><b>Moved to Dealer Cars</b></span></div>` : ""}</div></div>
       ${c.moved_to_dc_at ? "" : `<div class="adm-row"><div class="field"><label>Status</label><select class="ctrl" data-mgrstatus="${c.id}">${MGR.STATUSES.map(s => `<option ${c.status === s ? "selected" : ""}>${s}</option>`).join("")}</select></div>
         <button class="btn btn-ghost" data-mgredit-c="${c.id}" style="width:auto;padding:10px 16px;font-size:13px;">Edit</button>
+        <button class="btn btn-ghost" data-mgrmsg="${c.id}" style="width:auto;padding:10px 16px;font-size:13px;">Message AutoMarketer</button>
         <button class="btn btn-ghost" data-mgrdel="${c.id}" style="width:auto;padding:10px 14px;font-size:13px;">Delete</button></div>`}</div>`).join("") || `<div class="empty-state">No cars yet.</div>`}`;
 }
 function mgrAccountTab() {
@@ -6138,6 +6157,7 @@ function mgrCarForm() {
     <h2 class="step-title">${edit ? "Edit car" : "Post a car"}</h2>
     ${M.error ? `<div class="err" style="margin-bottom:14px;">${escapeHtml(M.error)}</div>` : ""}
     <div id="stepFields">${mgrCarFields().filter(fieldVisible).map(renderField).join("")}</div>
+    <div class="info-box" style="margin:0 0 14px;"><b>How the commission works.</b> ${MGR_COMM_NOTE} AutoMarketer reviews every car’s commission: you will see it as <i>Approved</i>, <i>Counter offered</i> (with a note) or <i>Rejected</i>. If you change the price or the amounts later, it goes back for approval.</div>
     <div id="mgr_photos">${mgrPhotosHtml()}</div>
     <div class="btn-row"><button class="btn btn-primary" id="mgr_save_c">${M.saving ? escapeHtml(M.saving) : edit ? "Save changes" : "Post car"}</button></div>`;
 }
@@ -6154,7 +6174,7 @@ function mgrOpenCarForm(dealerId, carId) {
   M.sub = "cform"; M.editId = carId || null; M.error = ""; M.saving = ""; M.lastDealer = d ? mgrDealerLabel(d) : "";
   M.photos = c ? (c.photos || []).map(p => ({ path: p, url: dnPhotoUrl(p) })) : [];
   state.data = c ? { mcDealer: d ? mgrDealerLabel(d) : "", mcMake: c.make, mcModel: c.model, mcVariant: c.variant || "", mcYear: String(c.year), mcMileage: c.mileage == null ? "" : String(c.mileage), mcPrice: String(c.price),
-      mcTrans: c.transmission || "", mcFuel: c.fuel_type || "", mcBody: c.body_type || "", mcColour: c.colour || "", mcProvince: c.province, mcCity: c.city, mcDesc: c.description, mcFeatures: c.features || "", mcComm: String(c.spotter_commission) }
+      mcTrans: c.transmission || "", mcFuel: c.fuel_type || "", mcBody: c.body_type || "", mcColour: c.colour || "", mcProvince: c.province, mcCity: c.city, mcDesc: c.description, mcFeatures: c.features || "", mcComm: String(c.spotter_commission), mcTotal: (M.terms[c.id] && M.terms[c.id].dealer_commission != null) ? String(M.terms[c.id].dealer_commission) : "" }
     : { mcDealer: d ? mgrDealerLabel(d) : "", mcProvince: d ? d.province : "", mcCity: d ? d.city : "" };
   render(); window.scrollTo(0, 0);
 }
@@ -6189,11 +6209,13 @@ async function mgrSaveCar() {
   const fail = m => { M.error = m; M.saving = ""; render(); window.scrollTo(0, 0); };
   if (!validateStep(fields)) return;
   const d = state.data, dealer = M.dealerships.find(x => mgrDealerLabel(x) === d.mcDealer);
-  const year = Number(d.mcYear), price = Number(d.mcPrice), comm = Number(d.mcComm), km = String(d.mcMileage || "").trim() === "" ? null : Number(d.mcMileage);
+  const year = Number(d.mcYear), price = Number(d.mcPrice), comm = Number(d.mcComm), total = Number(d.mcTotal), km = String(d.mcMileage || "").trim() === "" ? null : Number(d.mcMileage);
   if (!dealer) return fail("Choose the dealership.");
   if (!(year >= 1950 && year <= new Date().getFullYear() + 1)) return fail("Check the year.");
   if (!(price > 0)) return fail("Enter the asking price.");
-  if (!(comm >= 0 && comm <= 1000000)) return fail("The commission must be between R0 and R1 000 000.");
+  if (!(total >= 0 && total <= 10000000)) return fail("The whole commission must be between R0 and R10 000 000.");
+  if (!(comm >= 0 && comm <= 1000000)) return fail("The Spotter commission must be between R0 and R1 000 000.");
+  if (comm > total) return fail("The Spotter’s share can’t be more than the whole commission on the car.");
   if (km !== null && !(km >= 0 && km <= 2000000)) return fail("Check the mileage.");
   if (String(d.mcDesc).trim().length < 10) return fail("Please describe the car (at least 10 characters).");
   if (!M.photos.length) return fail("Please add at least one photo.");
@@ -6213,14 +6235,17 @@ async function mgrSaveCar() {
     const row = { dealership_id: dealer.id, make: d.mcMake.trim(), model: d.mcModel.trim(), variant: (d.mcVariant || "").trim() || null, year, mileage: km, price,
       transmission: d.mcTrans || null, fuel_type: d.mcFuel || null, body_type: d.mcBody || null, colour: (d.mcColour || "").trim() || null,
       province: d.mcProvince, city: d.mcCity.trim(), description: d.mcDesc.trim(), features: (d.mcFeatures || "").trim() || null, photos: finalPaths, spotter_commission: comm };
-    const r = M.editId ? await sb.from("manager_cars").update(row).eq("id", M.editId) : await sb.from("manager_cars").insert(row);
+    const r = M.editId ? await sb.from("manager_cars").update(row).eq("id", M.editId) : await sb.from("manager_cars").insert(row).select().single();
     if (r.error) throw new Error(r.error.message);
+    const carId = M.editId || (r.data && r.data.id);
+    const tr = await sb.rpc("mgr_set_total", { p_car: carId, p_total: total });
+    if (tr.error) throw new Error("The car was saved, but its commission could not be: " + tr.error.message + (/function|schema cache|does not exist/i.test(tr.error.message) ? " (the manager_commissions.sql step has not been run yet)" : ""));
     const gone = oldPaths.filter(p => !finalPaths.includes(p) && p.indexOf(uid + "/") === 0);
     if (gone.length) sb.storage.from("vehicle-photos").remove(gone).catch(() => {});
   } catch (e) { console.error(e); btn.disabled = false; return fail(e.message || "Something went wrong. Please try again."); }
   M.photos.forEach(p => { try { if (p.blob) URL.revokeObjectURL(p.url); } catch (_) {} });
   M.sub = null; M.editId = null; M.photos = []; M.saving = ""; M.error = ""; M.tab = "cars"; state.data = {}; state.cars.loaded = false;
-  await mgrLoad(); render(); showToast("Car saved. Verified Spotters can see it now."); window.scrollTo(0, 0);
+  await mgrLoad(); render(); showToast("Car saved. AutoMarketer will approve the commission, then Spotters can see it."); window.scrollTo(0, 0);
 }
 async function mgrDeleteCar(id) {
   const M = state.mgr, c = M.cars.find(x => x.id === id); if (!c) return;
@@ -6247,6 +6272,20 @@ function bindMgrPortal() {
   const ac = document.getElementById("mgr_add_c"); if (ac) ac.addEventListener("click", () => mgrOpenCarForm(M.carFilter || null, null));
   document.querySelectorAll("[data-mgredit-c]").forEach(b => b.addEventListener("click", () => mgrOpenCarForm(null, b.getAttribute("data-mgredit-c"))));
   document.querySelectorAll("[data-mgrdel]").forEach(b => b.addEventListener("click", () => mgrDeleteCar(b.getAttribute("data-mgrdel"))));
+  document.querySelectorAll("[data-mgraccept]").forEach(b => b.addEventListener("click", async () => {
+    const { error } = await getSupabase().rpc("mgr_accept_counter", { p_car: b.getAttribute("data-mgraccept") });
+    if (error) { showToast("Couldn't accept: " + error.message); return; }
+    state.cars.loaded = false; await mgrLoad(); render(); showToast("Counter offer accepted. Spotters can now see the car.");
+  }));
+  document.querySelectorAll("[data-mgrmsg]").forEach(b => b.addEventListener("click", () => { M.tab = "messages"; M.about = b.getAttribute("data-mgrmsg"); render(); window.scrollTo(0, 0); }));
+  if (M.tab === "messages" && !M.sub) {
+    mgrBindThread(document, "m", async (about, body) => {
+      const { error } = await getSupabase().from("manager_messages").insert({ manager_id: M.session.id, car_id: about || null, from_admin: false, body });
+      if (error) { showToast("Couldn't send: " + error.message); return false; }
+      M.about = about || ""; await mgrLoad(); render(); showToast("Sent to AutoMarketer"); return true;
+    });
+    if ((M.msgs || []).some(m => m.from_admin && !m.read_at)) getSupabase().rpc("mgr_mark_messages_read").then(() => { M.msgs.forEach(m => { if (m.from_admin && !m.read_at) m.read_at = new Date().toISOString(); }); }).catch(() => {});
+  }
   const cf = document.getElementById("mgr_cf"); if (cf) cf.addEventListener("change", () => { M.carFilter = cf.value; render(); });
   document.querySelectorAll("[data-mgrstatus]").forEach(s => s.addEventListener("change", async () => {
     const { error } = await getSupabase().from("manager_cars").update({ status: s.value }).eq("id", s.getAttribute("data-mgrstatus"));
@@ -6271,6 +6310,48 @@ function bindMgrPortal() {
     }
     const sv = document.getElementById("mgr_save_c"); if (sv) sv.addEventListener("click", mgrSaveCar);
   }
+}
+
+
+/* ---------- commission status + messages (shared by the manager portal and the admin tab) ---------- */
+const MGR_COMM_NOTE = "These amounts are at the full asking price. If the car sells for less after negotiation, AutoMarketer still works out a fair commission for the Spotter at that time.";
+const mgrCommBadge = s => `<span class="${dnBadgeClass(s)}">${escapeHtml(s)}</span>`;
+function mgrCommBlock(c) {
+  const M = state.mgr, T = (M.terms || {})[c.id] || {}, st = c.commission_status || "Approved";
+  const head = `<div class="kv"><span>Whole commission <b>${T.dealer_commission == null ? "—" : money(T.dealer_commission)}</b></span><span>Offered to a Spotter <b>${money(c.spotter_commission)}</b></span><span>${mgrCommBadge(st)}</span></div>`;
+  if (c.moved_to_dc_at) return head;
+  if (st === "Counter offered") return head + `<div class="info-box" style="margin:8px 0 0;"><b>AutoMarketer’s counter offer:</b> the Spotter gets ${money(T.counter_commission)}.${T.note ? `<br>${escapeHtml(T.note)}` : ""}
+      <div class="adm-row" style="margin-top:8px;"><button class="btn btn-primary" data-mgraccept="${c.id}" style="width:auto;padding:9px 16px;font-size:13px;">Accept this offer</button><span class="help">Or press “Message AutoMarketer” to talk it over, or “Edit” to change your amounts.</span></div></div>`;
+  if (st === "Rejected") return head + `<div class="err" style="margin-top:8px;"><b>AutoMarketer did not approve this commission.</b>${T.note ? `<br>${escapeHtml(T.note)}` : ""}<br>Press “Edit” to change the amounts and send them again.</div>`;
+  if (st === "Pending approval") return head + `<p class="help" style="margin:6px 0 0;">Waiting for AutoMarketer to approve the commission. Spotters will see this car once it is approved.</p>`;
+  return head;
+}
+function mgrAgo(t) { try { return new Date(t).toLocaleString("en-ZA", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); } catch (e) { return ""; } }
+function mgrThreadHtml(msgs, cars, who, key, about) {
+  const carName = id => { const c = cars.find(x => x.id === id); return c ? `${dnCarTitle(c)} (${c.ref})` : "a car"; };
+  const list = msgs.slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at)).map(m =>
+    `<div class="mgr-msg ${(who === "admin") === !!m.from_admin ? "mine" : ""}"><div class="mgr-msg-h">${m.from_admin ? "AutoMarketer" : escapeHtml(who === "admin" ? "Manager" : "You")}${m.car_id ? ` · about ${escapeHtml(carName(m.car_id))}` : ""} · ${mgrAgo(m.created_at)}</div>${escapeHtml(m.body).replace(/\n/g, "<br>")}</div>`).join("");
+  return `<div class="mgr-thread">${list || `<p class="help" style="margin:0 0 8px;">No messages yet.</p>`}</div>
+    <div class="adm-row" style="margin-top:8px;"><div class="field" style="flex:1 1 220px;"><label>About</label><select class="ctrl" data-thabout="${key}"><option value="">General</option>${cars.map(c => `<option value="${c.id}" ${about === c.id ? "selected" : ""}>${escapeHtml(dnCarTitle(c))} (${escapeHtml(c.ref)})</option>`).join("")}</select></div></div>
+    <textarea class="ctrl" rows="3" maxlength="1000" data-thbody="${key}" placeholder="Write a message…" style="margin-top:6px;"></textarea>
+    <button class="btn btn-primary" data-thsend="${key}" style="width:auto;padding:10px 18px;font-size:13px;margin-top:8px;">Send message</button>`;
+}
+function mgrBindThread(root, key, send) {
+  const b = root.querySelector(`[data-thsend="${key}"]`); if (!b) return;
+  b.addEventListener("click", async () => {
+    const body = ((root.querySelector(`[data-thbody="${key}"]`) || {}).value || "").trim(), about = (root.querySelector(`[data-thabout="${key}"]`) || {}).value || "";
+    if (!body) { showToast("Write your message first."); return; }
+    b.disabled = true; const okay = await send(about, body); if (okay === false) b.disabled = false;
+  });
+}
+function mgrMessagesTab() {
+  const M = state.mgr;
+  return `<div class="info-box">Talk to AutoMarketer here about how things will work, a commission, or one of your cars. You will see replies below.</div>${M.commErr ? `<div class="err" style="margin-bottom:10px;">${escapeHtml(M.commErr)}</div>` : ""}
+    ${mgrThreadHtml(M.msgs || [], M.cars, "manager", "m", M.about || "")}`;
+}
+function mgrAdminBadgeCount() {
+  const A = state.adminMgr; if (!A.loaded) return 0;
+  return A.managers.filter(m => m.status === "pending").length + A.cars.filter(c => !c.moved_to_dc_at && c.commission_status === "Pending approval").length + (A.msgs || []).filter(m => !m.from_admin && !m.read_at).length;
 }
 
 /* ---------- Spotters: manager cars on the Cars page ---------- */
@@ -6310,18 +6391,22 @@ async function mgrFindCarByRef(ref) {
 /* ---------- Admin → Managers ---------- */
 async function loadAdminMgr() {
   const A = state.adminMgr, sb = getSupabase();
-  const [m, d, c] = await Promise.all([
+  const [m, d, c, tm, ms] = await Promise.all([
     sb.from("dealer_managers").select("*").order("created_at", { ascending: false }),
     sb.from("managed_dealerships").select("*").order("created_at"),
-    sb.from("manager_cars").select("*").order("created_at", { ascending: false })
+    sb.from("manager_cars").select("*").order("created_at", { ascending: false }),
+    sb.from("manager_car_terms").select("*"),
+    sb.from("manager_messages").select("*").order("created_at")
   ]);
+  A.terms = {}; (tm.data || []).forEach(t => { A.terms[t.car_id] = t; }); A.msgs = ms.data || [];
+  A.commErr = tm.error || ms.error ? "Run manager_commissions.sql in Supabase to switch on commission approval and messages." : "";
   A.err = [["managers", m], ["dealerships", d], ["cars", c]].filter(([, r]) => r.error).map(([n, r]) => n + ": " + r.error.message).join(" · ");
   A.managers = m.data || []; A.dealerships = d.data || []; A.cars = c.data || []; A.loaded = true;
 }
 const sqlText = s => s === null || s === undefined || s === "" ? "NULL::text" : "'" + String(s).replace(/'/g, "''") + "'::text";
 const sqlNum = (n, t) => n === null || n === undefined || n === "" ? `NULL::${t}` : `${Number(n)}::${t}`;
 const MGR_MOVE_STATUSES = ["Available", "Pending deal"];
-function mgrMovable() { return state.adminMgr.cars.filter(c => !c.moved_to_dc_at && MGR_MOVE_STATUSES.includes(c.status)); }
+function mgrMovable() { return state.adminMgr.cars.filter(c => !c.moved_to_dc_at && MGR_MOVE_STATUSES.includes(c.status) && (c.commission_status || "Approved") === "Approved"); }
 // SQL for the DEALER CARS project: puts every manager car on Dealer Cars as an approved car.
 function mgrDcSql(cars) {
   const url = p => /^https?:/.test(p) ? p : `${CONFIG.SUPABASE_URL}/storage/v1/object/public/vehicle-photos/${p.split("/").map(encodeURIComponent).join("/")}`;
@@ -6344,6 +6429,17 @@ on conflict (ref) do nothing
 returning ref;
 `;
 }
+
+function adminCommBlock(c) {
+  const A = state.adminMgr, T = A.terms[c.id] || {}, st = c.commission_status || "Approved";
+  return `<div class="kv"><span>Whole commission <b>${T.dealer_commission == null ? "—" : money(T.dealer_commission)}</b></span><span>Manager offers a Spotter <b>${money(c.spotter_commission)}</b></span><span>${mgrCommBadge(st)}</span></div>
+    ${T.note ? `<div class="help" style="margin-top:4px;">Note: ${escapeHtml(T.note)}</div>` : ""}${st === "Counter offered" && T.counter_commission != null ? `<div class="help" style="margin-top:4px;">Your counter: ${money(T.counter_commission)}</div>` : ""}
+    <div class="adm-row" style="margin-top:8px;"><div class="field"><label>Counter: Spotter gets (R)</label><input class="ctrl" type="number" min="0" step="100" inputmode="numeric" data-mccamt="${c.id}" value="${T.counter_commission != null ? Number(T.counter_commission) : ""}"></div>
+      <div class="field" style="flex:1 1 180px;"><label>Note to the manager (optional)</label><input class="ctrl" data-mccnote="${c.id}" maxlength="500" value="${escapeHtml(T.note || "")}"></div>
+      <button class="btn btn-ghost" data-mccounter="${c.id}" style="width:auto;padding:10px 14px;font-size:13px;">Send counter offer</button></div>
+    <div class="btn-row" style="margin:6px 0 0;padding-top:0;flex-wrap:wrap;"><button class="btn btn-primary" data-mcapprove="${c.id}" style="width:auto;padding:9px 16px;font-size:13px;" ${st === "Approved" ? "disabled" : ""}>Approve</button>
+      <button class="btn btn-ghost" data-mcreject="${c.id}" style="width:auto;padding:9px 14px;font-size:13px;" ${st === "Rejected" ? "disabled" : ""}>Reject…</button></div>`;
+}
 async function paintAdminMgr() {
   const el = document.getElementById("ad_dn"); if (!el) return;
   const A = state.adminMgr;
@@ -6352,8 +6448,8 @@ async function paintAdminMgr() {
   const link = dnLinkUrl("manager"), q = A.q.trim().toLowerCase();
   const mname = id => { const m = A.managers.find(x => x.id === id); return m ? m.full_name : ""; };
   const dname = id => { const d = A.dealerships.find(x => x.id === id); return d ? d.dealership_name : ""; };
-  const cars = A.cars.filter(c => (A.f === "all" ? true : A.f === "moved" ? !!c.moved_to_dc_at : !c.moved_to_dc_at) && (!q || [dnCarTitle(c), c.ref, dname(c.dealership_id), mname(c.manager_id)].join(" ").toLowerCase().includes(q)));
-  const movable = mgrMovable(), nMoved = A.cars.filter(c => c.moved_to_dc_at).length;
+  const cars = A.cars.filter(c => (A.f === "all" ? true : A.f === "moved" ? !!c.moved_to_dc_at : A.f === "approve" ? (!c.moved_to_dc_at && c.commission_status === "Pending approval") : !c.moved_to_dc_at) && (!q || [dnCarTitle(c), c.ref, dname(c.dealership_id), mname(c.manager_id)].join(" ").toLowerCase().includes(q)));
+  const movable = mgrMovable(), nMoved = A.cars.filter(c => c.moved_to_dc_at).length, nApprove = A.cars.filter(c => !c.moved_to_dc_at && c.commission_status === "Pending approval").length;
   const mCard = m => {
     const ds = A.dealerships.filter(d => d.manager_id === m.id), nc = A.cars.filter(c => c.manager_id === m.id).length;
     return `<div class="lead-card" style="cursor:default;"><div class="lead-top"><span class="lid" style="font-size:14px;">${escapeHtml(m.full_name)}</span>${mgrStatusBadge(m.status)}</div>
@@ -6364,7 +6460,9 @@ async function paintAdminMgr() {
         <button class="btn btn-ghost" data-mst="approved" data-id="${m.id}" style="padding:9px;font-size:12.5px;">Approve</button>
         <button class="btn btn-ghost" data-mst="suspended" data-id="${m.id}" style="padding:9px;font-size:12.5px;">Suspend</button>
         <button class="btn btn-ghost" data-mst="pending" data-id="${m.id}" style="padding:9px;font-size:12.5px;">Set to pending</button>
-        <a class="btn btn-wa" target="_blank" rel="noopener" style="padding:9px;font-size:12.5px;" href="${dnWa(m.phone, `Hi ${m.full_name.split(" ")[0]}, this is AutoMarketer about your dealer manager account.`)}">WhatsApp</a></div></div>`;
+        <button class="btn btn-ghost" data-mmsg="${m.id}" style="padding:9px;font-size:12.5px;">Messages${(n => n ? " (" + n + " new)" : "")((A.msgs || []).filter(x => x.manager_id === m.id && !x.from_admin && !x.read_at).length)}</button>
+        <a class="btn btn-wa" target="_blank" rel="noopener" style="padding:9px;font-size:12.5px;" href="${dnWa(m.phone, `Hi ${m.full_name.split(" ")[0]}, this is AutoMarketer about your dealer manager account.`)}">WhatsApp</a></div>
+      ${A.openMsg === m.id ? `<div class="panel" style="margin:12px 0 0;">${mgrThreadHtml((A.msgs || []).filter(x => x.manager_id === m.id), A.cars.filter(c => c.manager_id === m.id), "admin", "a" + m.id, "")}</div>` : ""}</div>`;
   };
   const cRow = c => {
     const photo = (c.photos || [])[0];
@@ -6372,12 +6470,12 @@ async function paintAdminMgr() {
       <div style="width:92px;height:64px;border-radius:8px;overflow:hidden;background:#eef1f3;flex:0 0 auto;">${photo ? `<img loading="lazy" alt="" style="width:100%;height:100%;object-fit:cover;" src="${dnPhotoUrl(photo)}">` : ""}</div>
       <div style="flex:1 1 200px;min-width:0;"><div class="lead-top"><span class="lid" style="font-size:14px;">${escapeHtml(dnCarTitle(c))}</span></div>
         <div class="lead-meta"><span class="tabnum">${escapeHtml(c.ref)}</span><span>${money(c.price)}</span><span>${escapeHtml(dname(c.dealership_id))}</span><span>by ${escapeHtml(mname(c.manager_id))}</span></div>
-        ${c.moved_to_dc_at ? `<div class="kv"><span><b>Moved to Dealer Cars</b> as ${escapeHtml(c.dc_ref || "")}</span></div>` : ""}</div></div>
+        ${c.moved_to_dc_at ? `<div class="kv"><span><b>Moved to Dealer Cars</b> as ${escapeHtml(c.dc_ref || "")}</span></div>` : adminCommBlock(c)}</div></div>
       ${c.moved_to_dc_at ? "" : `<div class="adm-row"><div class="field"><label>Spotter commission (R)</label><input class="ctrl" type="number" min="0" step="100" inputmode="numeric" data-mcc="${c.id}" value="${Number(c.spotter_commission)}"></div>
         <button class="btn btn-primary" data-mcsave="${c.id}" style="width:auto;padding:10px 16px;font-size:13px;">Save</button>
         <div class="field"><label>Status</label><select class="ctrl" data-mcstatus="${c.id}">${MGR.STATUSES.map(s => `<option ${c.status === s ? "selected" : ""}>${s}</option>`).join("")}</select></div></div>`}</div>`;
   };
-  el2.innerHTML = (A.err ? `<div class="err" style="margin-bottom:10px;">${escapeHtml(A.err)} <br>Run dealer_managers.sql in Supabase first.</div>` : "") +
+  el2.innerHTML = (A.err ? `<div class="err" style="margin-bottom:10px;">${escapeHtml(A.err)} <br>Run dealer_managers.sql in Supabase first.</div>` : "") + (A.commErr ? `<div class="err" style="margin-bottom:10px;">${escapeHtml(A.commErr)}</div>` : "") +
     `<div class="panel" style="margin:0 0 12px;"><h4>The link to send your managers</h4>
       <p class="help" style="margin:0 0 8px;">It opens the dealer manager sign-up page. After they sign up, approve them below.</p>
       <div class="adm-row"><input class="ctrl" readonly id="mgr_link" value="${escapeHtml(link)}" style="flex:1 1 260px;"><button class="btn btn-primary" id="mgr_copy" style="width:auto;padding:10px 16px;font-size:13px;">Copy link</button></div></div>
@@ -6385,16 +6483,16 @@ async function paintAdminMgr() {
      ${A.managers.map(mCard).join("") || `<div class="empty-state">No managers have signed up yet.</div>`}
      <h3 style="font-size:14px;color:var(--muted);margin:22px 0 8px;">Cars posted by managers</h3>
      <div class="panel" style="margin:0 0 12px;"><h4>Move to Dealer Cars</h4>
-       <p class="help" style="margin:0 0 10px;">When you and your partner are ready, this puts every manager car that is <b>Available</b> or <b>Pending deal</b> on Dealer Cars, where it appears like any other car. Their Spotter commissions carry over. Three steps: (1) prepare the SQL, (2) run it in the Dealer Cars Supabase, (3) come back and press “I have run it”.</p>
+       <p class="help" style="margin:0 0 10px;">When you and your partner are ready, this puts every manager car that is <b>Available</b> or <b>Pending deal</b> on Dealer Cars, where it appears like any other car. Only cars whose commission you have approved are included, and their Spotter commissions carry over. Three steps: (1) prepare the SQL, (2) run it in the Dealer Cars Supabase, (3) come back and press “I have run it”.</p>
        <button class="btn btn-ghost" id="mv_make" style="width:auto;padding:10px 16px;font-size:13px;" ${movable.length ? "" : "disabled"}>1. Prepare the SQL for ${movable.length} car${movable.length === 1 ? "" : "s"}</button>
        <div id="mv_out" ${A.sql ? "" : "hidden"} style="margin-top:10px;"><textarea class="ctrl" id="mv_sql" readonly rows="8" style="font-family:monospace;font-size:12px;">${escapeHtml(A.sql)}</textarea>
          <div class="adm-row"><button class="btn btn-ghost" id="mv_copy" style="width:auto;padding:10px 16px;font-size:13px;">2. Copy the SQL</button><button class="btn btn-ghost" id="mv_dl" style="width:auto;padding:10px 16px;font-size:13px;">Download .sql file</button>
          <button class="btn btn-primary" id="mv_done" style="width:auto;padding:10px 16px;font-size:13px;">3. I have run it: mark ${A.moveIds.length} car${A.moveIds.length === 1 ? "" : "s"} as moved</button></div></div></div>
-     <div class="filter-row">${[["live", `On AutoMarketer (${A.cars.length - nMoved})`], ["moved", `Moved (${nMoved})`], ["all", `All (${A.cars.length})`]].map(([k, l]) => `<div class="filter-chip ${A.f === k ? "on" : ""}" data-mf="${k}">${l}</div>`).join("")}</div>
+     <div class="filter-row">${[["approve", `Needs approval (${nApprove})`], ["live", `On AutoMarketer (${A.cars.length - nMoved})`], ["moved", `Moved (${nMoved})`], ["all", `All (${A.cars.length})`]].map(([k, l]) => `<div class="filter-chip ${A.f === k ? "on" : ""}" data-mf="${k}">${l}</div>`).join("")}</div>
      <div class="search-row"><input class="ctrl" id="mq" placeholder="Search car, reference, dealership or manager…" value="${escapeHtml(A.q)}"></div>
      ${cars.map(cRow).join("") || `<div class="empty-state">No cars here.</div>`}`;
   const again = () => paintAdminMgr(), sb = getSupabase();
-  const tabEl = document.querySelector('.admin-tab[data-tab="managers"]'); if (tabEl) { const p = A.managers.filter(m => m.status === "pending").length; tabEl.innerHTML = "Managers" + (p ? ` <span style="opacity:.8;">(${p})</span>` : ""); }
+  const tabEl = document.querySelector('.admin-tab[data-tab="managers"]'); if (tabEl) { const p = mgrAdminBadgeCount(); tabEl.innerHTML = "Managers" + (p ? ` <span style="opacity:.8;">(${p})</span>` : ""); }
   const cp = document.getElementById("mgr_copy"); if (cp) cp.addEventListener("click", () => dnCopy(link));
   el2.querySelectorAll("[data-mst]").forEach(b => b.addEventListener("click", async () => {
     const { error } = await sb.from("dealer_managers").update({ status: b.getAttribute("data-mst") }).eq("id", b.getAttribute("data-id"));
@@ -6415,6 +6513,30 @@ async function paintAdminMgr() {
     if (error) { showToast("Couldn't update: " + error.message); return; }
     const c = A.cars.find(x => x.id === id); if (c) c.status = s.value; state.cars.loaded = false; showToast("Status updated"); again();
   }));
+  const setStatus = async (id, status, termsPatch, msg) => {
+    const c = A.cars.find(x => x.id === id); if (!c) return;
+    if (termsPatch) { const r0 = await sb.from("manager_car_terms").upsert(Object.assign({ car_id: id, manager_id: c.manager_id }, termsPatch), { onConflict: "car_id" }); if (r0.error) { showToast("Couldn't save: " + r0.error.message); return; } }
+    const r = await sb.from("manager_cars").update({ commission_status: status }).eq("id", id);
+    if (r.error) { showToast("Couldn't update: " + r.error.message); return; }
+    state.cars.loaded = false; await loadAdminMgr(); showToast(msg); again();
+  };
+  el2.querySelectorAll("[data-mcapprove]").forEach(b => b.addEventListener("click", () => setStatus(b.getAttribute("data-mcapprove"), "Approved", { counter_commission: null }, "Approved. Verified Spotters can now see the car.")));
+  el2.querySelectorAll("[data-mcreject]").forEach(b => b.addEventListener("click", () => { const id = b.getAttribute("data-mcreject"); const note = prompt("Why? (the manager will see this)", ""); if (note === null) return; setStatus(id, "Rejected", { counter_commission: null, note: note.trim() || null }, "Rejected. The manager can see your note."); }));
+  el2.querySelectorAll("[data-mccounter]").forEach(b => b.addEventListener("click", () => {
+    const id = b.getAttribute("data-mccounter"), n = Number((el2.querySelector(`[data-mccamt="${id}"]`) || {}).value), note = ((el2.querySelector(`[data-mccnote="${id}"]`) || {}).value || "").trim();
+    if (!((el2.querySelector(`[data-mccamt="${id}"]`) || {}).value !== "" && n >= 0 && n <= 1000000)) { showToast("Enter what the Spotter should get (R0 to R1 000 000)."); return; }
+    setStatus(id, "Counter offered", { counter_commission: n, note: note || null }, "Counter offer sent to the manager.");
+  }));
+  el2.querySelectorAll("[data-mmsg]").forEach(b => b.addEventListener("click", async () => {
+    const id = b.getAttribute("data-mmsg"); A.openMsg = A.openMsg === id ? null : id;
+    if (A.openMsg) { const unread = (A.msgs || []).filter(x => x.manager_id === id && !x.from_admin && !x.read_at); if (unread.length) { await sb.from("manager_messages").update({ read_at: new Date().toISOString() }).eq("manager_id", id).eq("from_admin", false).is("read_at", null); unread.forEach(x => { x.read_at = new Date().toISOString(); }); } }
+    again();
+  }));
+  A.managers.forEach(m => { if (A.openMsg === m.id) mgrBindThread(el2, "a" + m.id, async (about, body) => {
+    const { error } = await sb.from("manager_messages").insert({ manager_id: m.id, car_id: about || null, from_admin: true, body });
+    if (error) { showToast("Couldn't send: " + error.message); return false; }
+    await loadAdminMgr(); showToast("Message sent"); again(); return true;
+  }); });
   const mk = document.getElementById("mv_make");
   if (mk) mk.addEventListener("click", () => { const m = mgrMovable(); A.moveIds = m.map(c => ({ id: c.id, dc_ref: "DC-" + c.ref.slice(3) })); A.sql = mgrDcSql(m); again(); });
   const mc = document.getElementById("mv_copy"); if (mc) mc.addEventListener("click", () => { (navigator.clipboard ? navigator.clipboard.writeText(A.sql) : Promise.reject()).then(() => showToast("SQL copied"), () => { const t = document.getElementById("mv_sql"); if (t) { t.select(); showToast("Press Ctrl+C to copy"); } }); });
@@ -6621,7 +6743,7 @@ const TC_TABS = ["mine", "find", "requests", "profile"];
 
 function tcS() {
   if (!state.tc) state.tc = { kind: "truck", view: "login", error: "", session: null, tab: "mine", sub: "listings", loaded: false, mine: [], requests: [], pub: {},
-    browse: [], dir: [], browseLoaded: false, browseErr: "", urls: {}, q: "", prov: "", typeF: "", draft: null, openAsk: null, canBrowse: null, tabsFor: null,
+    browse: [], dir: [], browseLoaded: false, browseErr: "", urls: {}, q: "", prov: "", typeF: "", draft: null, openAsk: null, canBrowse: null, tabsFor: null, asks: [], packs: {}, rel: {}, packDraft: null,
     company: { slug: "", kind: "truck", data: null, status: "loading" } };
   return state.tc;
 }
@@ -6690,7 +6812,7 @@ async function tcLogin(email, password) {
 }
 function tcResetData() {
   const T = tcS();
-  Object.assign(T, { session: null, tab: "mine", sub: "listings", loaded: false, mine: [], requests: [], pub: {}, browse: [], dir: [], browseLoaded: false, browseErr: "", urls: {}, q: "", prov: "", typeF: "", draft: null, openAsk: null, canBrowse: null, tabsFor: null, error: "" });
+  Object.assign(T, { session: null, tab: "mine", sub: "listings", loaded: false, mine: [], requests: [], pub: {}, browse: [], dir: [], browseLoaded: false, browseErr: "", urls: {}, q: "", prov: "", typeF: "", draft: null, openAsk: null, canBrowse: null, tabsFor: null, error: "", asks: [], packs: {}, rel: {}, packDraft: null });
 }
 async function tcLogout() {
   await getSupabase().auth.signOut();
@@ -6698,16 +6820,20 @@ async function tcLogout() {
 }
 async function tcLoad() {
   const T = tcS(), sb = getSupabase(), s = T.session, mineTable = s.kind === "truck" ? "tc_trucks" : "tc_contracts";
-  const [me, mine, req, prof, can] = await Promise.all([
+  const [me, mine, req, prof, can, asks, packs] = await Promise.all([
     sb.from("tc_companies").select("*").maybeSingle(),
     sb.from(mineTable).select("*").eq("company_id", s.id).order("created_at", { ascending: false }),
     sb.from("tc_requests").select("*").order("created_at", { ascending: false }),
     sb.from("tc_profiles").select("*").maybeSingle(),
-    sb.rpc("tc_can_browse")
+    sb.rpc("tc_can_browse"),
+    sb.rpc("tc_docs_asks"),
+    s.kind === "truck" ? sb.from("tc_truck_packs").select("*") : Promise.resolve({ data: [] })
   ]);
   T.canBrowse = can && !can.error ? can.data === true : (s.kind === "contract");
   if (me.data) T.session = tcSession(me.data);
   T.mine = mine.data || []; T.requests = req.data || []; T.pub = prof.data ? Object.assign({}, prof.data) : (T.pub || {});
+  T.asks = asks && !asks.error && Array.isArray(asks.data) ? asks.data : [];
+  T.packs = {}; ((packs && packs.data) || []).forEach(p => { T.packs[p.truck_id] = p; });
   T.loaded = true;
   const paths = [T.pub.logo_path, T.pub.cover_path].concat.apply([], T.mine.map(x => x.photos || []));
   await tcSign(paths);
@@ -6731,9 +6857,9 @@ async function tcLoadBrowse(force) {
 const TC_STEPS = [
   "Register your company as a truck owner or as a contract holder",
   "AutoMarketer checks your details and approves your account",
-  "Add your trucks or your contracts and complete your company profile",
-  "Approved contract holders can open truck owners’ profiles and browse their trucks",
-  "Contract holders tap “I’m interested” on a truck. The request goes to AutoMarketer, who contacts both sides and makes the introduction"
+  "Contract holders post a contract with brief details. Truck owners list a truck with basic details: type, make and where it is",
+  "Truck owners ask “Is this contract available?”. Contract holders request a truck’s Truck Pack. The request goes to AutoMarketer",
+  "AutoMarketer asks for the documents, checks them and releases the full details (driver, GIT cover, insurance) to the company that asked. Contact details are never shown"
 ];
 function screenTcHome() {
   const s = tcS().session;
@@ -6759,10 +6885,10 @@ function screenTcHome() {
   </div></div>
   <div class="screen wide-wrap" style="padding-top:26px;">
     <div class="tc-roles">
-      ${card("truck", "I own trucks", ["Register your company and list your trucks"])}
-      ${card("contract", "I hold contracts", ["Register your company and list your contracts"])}
+      ${card("truck", "I own trucks", ["Register your company and list your trucks with basic details"])}
+      ${card("contract", "I hold contracts", ["Register your company and post your contracts with brief details"])}
     </div>
-    <p class="help" style="text-align:center;margin:18px auto 6px;max-width:520px;">Your contact details are never shown to anyone. AutoMarketer makes every introduction.</p>
+    <p class="help" style="text-align:center;margin:18px auto 6px;max-width:520px;">Your contact details are never shown to anyone. We work with requests, and AutoMarketer sits in the middle.</p>
     <h3 style="text-align:center;font-size:18px;margin:28px 0 4px;">How it works</h3>
     <div style="display:flex;justify-content:center;">${dnTruckContractsHtml()}</div>
     ${tcDeckHtml()}
@@ -6873,7 +6999,7 @@ function screenTcPortal() {
   const T = tcS(), s = T.session;
   if (!s) { T.view = "login"; return screenTcAuth(); }
   const K = TC_KIND[s.kind];
-  const labels = { mine: K.mineLabel, find: K.findLabel, requests: "My requests", profile: "Company profile" };
+  const labels = { mine: K.mineLabel, find: K.findLabel, requests: tcReqLabel(), profile: "Company profile" };
   if (T.tab === "find" && !tcCanFind()) T.tab = "mine";
   T.tabsFor = tcCanFind();
   return `
@@ -6898,10 +7024,11 @@ async function bindTcPortal() {
   const T = tcS(); if (!T.session) return bindTcAuth();
   bindNav(); bindFooterLinks();
   document.getElementById("tc_logout").addEventListener("click", tcLogout);
-  document.querySelectorAll("[data-tctab]").forEach(t => t.addEventListener("click", () => { T.tab = t.getAttribute("data-tctab"); T.draft = null; T.openAsk = null; if (T.tab === "profile") tcSeedPrivate(); render(); }));
+  document.querySelectorAll("[data-tctab]").forEach(t => t.addEventListener("click", () => { T.tab = t.getAttribute("data-tctab"); T.draft = null; T.packDraft = null; T.openAsk = null; if (T.tab === "profile") tcSeedPrivate(); render(); }));
   if (T.tab === "profile") tcSeedPrivate();
   if (!T.loaded) await tcLoad();
   if (state.screen !== "tc-portal") return;
+  { const rt = document.querySelector('[data-tctab="requests"]'); if (rt) rt.textContent = tcReqLabel(); }
   if (T.tabsFor !== tcCanFind()) { render(); return; }
   if (T.tab === "find") { tcPaintBody(); await tcLoadBrowse(); if (state.screen !== "tc-portal") return; }
   tcPaintBody();
@@ -6913,9 +7040,9 @@ function tcSeedPrivate() {
 function tcPaintBody() {
   const el = document.getElementById("tc_body"); if (!el) return;
   const T = tcS(), t = T.tab;
-  if (t === "mine") { el.innerHTML = T.draft ? tcFormHtml() : tcMineHtml(); if (T.draft) tcBindForm(el); else tcBindMine(el); }
+  if (t === "mine") { if (T.packDraft) { el.innerHTML = tcPackFormHtml(); tcBindPack(el); } else { el.innerHTML = T.draft ? tcFormHtml() : tcMineHtml(); if (T.draft) tcBindForm(el); else tcBindMine(el); } }
   else if (t === "find") { el.innerHTML = tcFindHtml(); tcBindFind(el); }
-  else if (t === "requests") { el.innerHTML = tcRequestsHtml(); }
+  else if (t === "requests") { el.innerHTML = tcRequestsHtml(); tcBindRequests(el); }
   else if (t === "profile") { el.innerHTML = tcProfileHtml(); tcBindProfile(el); }
 }
 
@@ -6928,7 +7055,7 @@ const TC_TRUCK_FORM = [
   ["regions", "Where can it work?", "text", { ph: "e.g. Free State, Gauteng", wide: true }],
   ["available_from", "Available from", "date", {}],
   ["rate_note", "Rate you expect (optional)", "text", { ph: "e.g. around R38 per km" }],
-  ["description", "Anything else a contract holder should know", "textarea", { ph: "Condition, trackers, drivers, certifications… (no phone numbers or e-mail addresses)", wide: true }]
+  ["description", "More about the truck (only shared after a request)", "textarea", { ph: "Condition, trackers, certifications… Contract holders only see this after they request your Truck Pack (no phone numbers or e-mail addresses)", wide: true }]
 ];
 const TC_CONTRACT_FORM = [
   ["title", "Contract title", "text", { ph: "e.g. Coal haul, Welkom to Sasolburg", req: true, wide: true }],
@@ -6938,8 +7065,8 @@ const TC_CONTRACT_FORM = [
   ["trucks_needed", "Trucks needed", "number", { ph: "e.g. 6" }], ["truck_type", "Type of truck needed", "text", { ph: "e.g. Side tipper" }],
   ["min_payload", "Minimum payload (tons)", "number", { ph: "e.g. 30", step: "0.5" }],
   ["rate_note", "Rate offered (optional)", "text", { ph: "e.g. R35 per km" }],
-  ["requirements", "Requirements", "textarea", { ph: "e.g. Tracker, SHEQ compliance, own drivers (no phone numbers or e-mail addresses)", wide: true }],
-  ["description", "More about the contract", "textarea", { ph: "What is being moved, how often, conditions…", wide: true }]
+  ["requirements", "Requirements (only shared after a request)", "textarea", { ph: "e.g. Tracker, SHEQ compliance, own drivers. Truck owners only see this after AutoMarketer releases it (no phone numbers or e-mail addresses)", wide: true }],
+  ["description", "Full description (only shared after a request)", "textarea", { ph: "What is being moved, how often, conditions… Truck owners only see this after AutoMarketer releases it", wide: true }]
 ];
 function tcFormSpec(kind) { return kind === "truck" ? TC_TRUCK_FORM : TC_CONTRACT_FORM; }
 function tcFieldHtml([id, label, type, o], v) {
@@ -6957,7 +7084,7 @@ function tcFormHtml() {
         ${D.photos.length < 4 ? `<label class="tc-thumb tc-add">+<input type="file" accept="image/*" multiple data-tcphoto hidden></label>` : ""}</div>
       <div class="help">Please make sure no phone numbers are visible on the truck or its doors.</div></div>` : "";
   return `<div class="panel tc-form"><h4>${D.id ? "Edit" : "New"} ${K.noun}</h4>
-    <p class="help" style="margin:0 0 12px;">${D.id ? "After you save, AutoMarketer checks it again before it goes live." : "AutoMarketer checks every listing before it goes live."} Please don’t put phone numbers or e-mail addresses in the text — AutoMarketer passes your details on only after a match.</p>
+    <p class="help" style="margin:0 0 12px;">${D.id ? "After you save, AutoMarketer checks it again before it goes live." : "AutoMarketer checks every listing before it goes live."} Keep the front brief: ${k === "truck" ? "the type of truck and where it is. Your driver, cover and insurance go in the Truck Pack" : "what the work is, where and the rate. The detail follows after a request"}. Please don’t put phone numbers or e-mail addresses in the text.</p>
     <div class="tc-formgrid">${tcFormSpec(k).map(f => tcFieldHtml(f, D.v[f[0]])).join("")}${photos}</div>
     <div class="err" id="tc_formerr" style="display:none;margin-top:8px;"></div>
     <div class="btn-row" style="margin-top:14px;padding-top:0;flex-wrap:wrap;">
@@ -7028,10 +7155,12 @@ function tcMineHtml() {
       <div class="lead-name">${escapeHtml(tcTitle(k, x))}</div>
       <div class="kv"><span>${tcDetailLine(k, x)}</span></div>
       ${x.description ? `<div class="note-item" style="margin-top:8px;">${fmtText(x.description)}</div>` : ""}
+      ${k === "truck" ? `<p class="tc-hint">Truck Pack: ${tcPackFilled(T.packs[x.id]) ? "<b>filled in</b>" : "<b>not filled in yet</b>"}. It is private until AutoMarketer releases it to a company that asked.</p>` : ""}
       ${st === "Declined" && x.decline_reason ? `<div class="err" style="margin-top:8px;">AutoMarketer says: ${escapeHtml(x.decline_reason)}</div>` : ""}
       ${st === "Pending" ? `<p class="help" style="margin:8px 0 0;">Waiting for AutoMarketer’s approval${s.status === "Approved" ? "" : " (your company must be approved too)"}.</p>` : ""}
       ${st === "Approved" && s.status !== "Approved" ? `<p class="help" style="margin:8px 0 0;">Visible once your company is approved.</p>` : ""}
       <div class="btn-row" style="margin-top:12px;padding-top:0;flex-wrap:wrap;">
+        ${k === "truck" ? `<button class="btn btn-primary" data-tcact="pack" data-id="${x.id}" style="padding:9px;font-size:12.5px;">${tcPackFilled(T.packs[x.id]) ? "Edit" : "Fill in"} Truck Pack</button>` : ""}
         <button class="btn btn-ghost" data-tcact="edit" data-id="${x.id}" style="padding:9px;font-size:12.5px;">Edit</button>
         ${st === "Approved" ? `<button class="btn btn-ghost" data-tcact="Filled" data-id="${x.id}" style="padding:9px;font-size:12.5px;">Mark ${escapeHtml(K.filled.toLowerCase())}</button>` : ""}
         ${st === "Approved" || st === "Pending" ? `<button class="btn btn-ghost" data-tcact="Withdrawn" data-id="${x.id}" style="padding:9px;font-size:12.5px;">Withdraw</button>` : ""}
@@ -7047,6 +7176,7 @@ function tcBindMine(el) {
   const add = el.querySelector("#tc_add"); if (add) add.addEventListener("click", () => { T.draft = { id: null, v: {}, photos: [] }; tcPaintBody(); window.scrollTo(0, 0); });
   el.querySelectorAll("[data-tcact]").forEach(b => b.addEventListener("click", async () => {
     const act = b.getAttribute("data-tcact"), id = b.getAttribute("data-id"), x = T.mine.find(r => r.id === id); if (!x) return;
+    if (act === "pack") { T.packDraft = { truckId: id, v: Object.assign({}, T.packs[id] || {}) }; tcPaintBody(); window.scrollTo(0, 0); return; }
     if (act === "edit") { T.draft = { id, v: Object.assign({}, x, { year: x.year == null ? "" : x.year }), photos: (x.photos || []).map(p => ({ path: p, url: tcImg(p) })) }; tcPaintBody(); window.scrollTo(0, 0); return; }
     if (act === "delete") {
       if (!confirm("Delete this " + TC_KIND[k].noun + " for good?")) return;
@@ -7072,7 +7202,7 @@ function tcFindHtml() {
   const filt = (txt, prov) => (!q || txt.toLowerCase().includes(q)) && (!T.prov || prov === T.prov);
   const items = T.browse.filter(x => filt([tcTitle(other, x), x.company_name, x.company_city, x.regions, x.location, x.description, x.work_type, x.truck_type, x.requirements].filter(Boolean).join(" "), x.company_province));
   const comps = T.dir.filter(d => filt([d.name, d.city, d.tagline, d.focus, d.areas].filter(Boolean).join(" "), d.province));
-  const asked = new Set(T.requests.filter(r => r.status === "New" || r.status === "In touch").map(r => r.target_id));
+  const asked = new Set(T.requests.filter(r => TC_OPEN.includes(r.status)).map(r => r.target_id));
   return `<div class="tc-toolbar">
       <div class="seg"><button class="${T.sub === "listings" ? "on" : ""}" data-tcsub="listings">${other === "truck" ? "Trucks" : "Contracts"} <span>${items.length}</span></button><button class="${T.sub === "companies" ? "on" : ""}" data-tcsub="companies">Companies <span>${comps.length}</span></button></div>
       <input class="ctrl" id="tc_q" type="search" placeholder="Search…" value="${escapeHtml(T.q)}">
@@ -7085,6 +7215,8 @@ function tcFindHtml() {
 function tcFindCard(kind, x, asked, own) {
   const img = kind === "truck" ? tcImg((x.photos || [])[0]) : "";
   const T = tcS();
+  const lbl = kind === "truck" ? "Request Truck Pack" : "Ask: is it available?";
+  const hint = kind === "truck" ? "Driver, goods-in-transit cover and insurance come with the Truck Pack, after AutoMarketer’s checks." : "Requirements and the full description are shared after AutoMarketer’s checks.";
   return `<div class="lead-card tc-find" style="cursor:default;">
     ${kind === "truck" ? `<div class="tc-find-img" ${img ? `style="background-image:url('${escapeHtml(img)}')"` : ""}>${img ? "" : svcIcon('<rect x="2.5" y="7" width="11.5" height="9" rx="1.2"/><path d="M14 10h3.8l3.2 3.2V16H14z"/><circle cx="6.5" cy="17.6" r="1.6"/><circle cx="17" cy="17.6" r="1.6"/>')}</div>` : ""}
     <div class="lead-top"><span class="lid tabnum">${escapeHtml(x.ref)}</span>${x.created_at && Date.now() - new Date(x.created_at).getTime() < 7 * 864e5 ? `<span class="badge new">New</span>` : ""}</div>
@@ -7092,14 +7224,13 @@ function tcFindCard(kind, x, asked, own) {
     ${own ? "" : `<a href="#" class="tc-comp-link" data-tccompany="${escapeHtml(x.company_slug)}">${escapeHtml(x.company_name)}</a> <span class="help">· ${escapeHtml([x.company_city, x.company_province].filter(Boolean).join(", "))}</span>`}
     <div class="kv" style="margin-top:6px;"><span>${tcDetailLine(kind, x)}</span></div>
     ${x.rate_note ? `<div class="kv"><span>Rate: <b>${escapeHtml(x.rate_note)}</b></span></div>` : ""}
-    ${kind === "contract" && x.requirements ? `<div class="note-item" style="margin-top:8px;"><b>Requirements:</b> ${escapeHtml(x.requirements)}</div>` : ""}
-    ${x.description ? `<div class="note-item" style="margin-top:8px;">${fmtText(x.description)}</div>` : ""}
+    ${own ? "" : `<p class="tc-hint">${hint}</p>`}
     ${own ? "" : `<div style="margin-top:12px;">${asked
-      ? `<span class="badge approved">Request sent — AutoMarketer will be in touch</span>`
-      : `<button class="btn btn-primary" data-tcask="${x.id}" data-askkind="${kind}" style="width:auto;padding:10px 18px;font-size:13.5px;">I’m interested</button>`}
+      ? `<span class="badge approved">Request sent — follow it under My requests</span>`
+      : `<button class="btn btn-primary" data-tcask="${x.id}" data-askkind="${kind}" style="width:auto;padding:10px 18px;font-size:13.5px;">${lbl}</button>`}
     <div class="tc-ask" data-askpanel="${x.id}" ${T.openAsk === x.id ? "" : "hidden"}>
-      <textarea class="ctrl" rows="2" maxlength="1000" data-askmsg="${x.id}" placeholder="Optional message for AutoMarketer (e.g. when you need it, how many)"></textarea>
-      <button class="btn btn-primary" data-asksend="${x.id}" data-askkind="${kind}" style="width:auto;padding:10px 18px;font-size:13.5px;margin-top:8px;">Send to AutoMarketer</button>
+      <textarea class="ctrl" rows="2" maxlength="1000" data-askmsg="${x.id}" placeholder="${kind === "truck" ? "Optional message for AutoMarketer (e.g. which contract, when you need it)" : "Optional message for AutoMarketer (e.g. how many trucks you can supply, when you can start)"}"></textarea>
+      <button class="btn btn-primary" data-asksend="${x.id}" data-askkind="${kind}" style="width:auto;padding:10px 18px;font-size:13.5px;margin-top:8px;">Send request to AutoMarketer</button>
     </div></div>`}</div>`;
 }
 function tcCompanyCard(d) {
@@ -7132,7 +7263,7 @@ function tcBindAskAndLinks(root) {
     const { error } = await getSupabase().rpc("tc_send_interest", { p_kind: kind, p_id: id, p_message: msg });
     b.disabled = false;
     if (error) { showToast(error.message); return; }
-    T.openAsk = null; showToast("Sent — AutoMarketer will be in touch.");
+    T.openAsk = null; showToast("Request sent. AutoMarketer will ask for the documents it needs.");
     const r = await getSupabase().from("tc_requests").select("*").order("created_at", { ascending: false }); T.requests = r.data || T.requests;
     if (state.screen === "tc-company") render(); else tcPaintBody();
   }));
@@ -7147,15 +7278,125 @@ function tcBindFind(el) {
 }
 
 /* ---- my requests ---- */
+const TC_OPEN = ["New", "Docs requested", "Docs received", "In touch"];
+const TC_STAGES = ["Request sent", "Documents asked", "Documents received", "Details released"];
+const TC_PACK_FIELDS = [
+  ["registration_no", "Truck registration number", "text", { ph: "e.g. CA 123-456" }],
+  ["driver_name", "Driver’s name", "text", { ph: "The driver who will run this truck" }],
+  ["driver_licence", "Driver’s licence / PrDP", "text", { ph: "e.g. Code EC, PrDP valid to 2027" }],
+  ["git_insurer", "Goods-in-transit (GIT) insurer", "text", { ph: "e.g. Santam" }],
+  ["git_cover", "GIT cover amount", "text", { ph: "e.g. R2 000 000" }],
+  ["git_expiry", "GIT policy expires", "date", {}],
+  ["insurance_insurer", "Vehicle insurer", "text", { ph: "e.g. Old Mutual" }],
+  ["insurance_type", "Type of vehicle cover", "text", { ph: "e.g. Comprehensive" }],
+  ["insurance_expiry", "Vehicle insurance expires", "date", {}],
+  ["extra", "Anything else for the Truck Pack", "textarea", { ph: "Tracker, trailer details, certifications… (no phone numbers or e-mail addresses)", wide: true }]
+];
+function tcPackFilled(p) { return !!(p && (p.driver_name || p.git_insurer || p.insurance_insurer || p.registration_no)); }
+function tcActionCount() {
+  const T = tcS(); let n = (T.asks || []).length;
+  (T.requests || []).forEach(r => { if (r.status === "Docs requested" && (r.docs_from === "requester" || r.docs_from === "both")) n++; if (r.status === "Released" && r.released_at && !T.rel[r.id]) n++; });
+  return n;
+}
+function tcReqLabel() { const n = tcActionCount(); return "My requests" + (n ? ` (${n})` : ""); }
+function tcStageIdx(r) { if (r.released_at || r.status === "Released") return 3; if (r.status === "Docs received") return 2; if (r.status === "Docs requested") return 1; return 0; }
+function tcStageBar(r) {
+  if (!(["New", "Docs requested", "Docs received", "Released"].includes(r.status) || r.released_at)) return "";
+  const i = tcStageIdx(r);
+  return `<div class="tc-stages">${TC_STAGES.map((l, n) => `<span class="tc-stage ${n < i || i === 3 ? "done" : n === i ? "now" : ""}">${l}</span>`).join("")}</div>`;
+}
+function tcStatusText(r) {
+  const mineDocs = r.docs_from === "requester" || r.docs_from === "both";
+  if (r.status === "New") return r.target_kind === "truck" ? "AutoMarketer has your request for the Truck Pack. We will ask for the documents we need and let you know." : "AutoMarketer has your question and will check that this contract is available. We will ask for the documents we need.";
+  if (r.status === "Docs requested") return mineDocs ? "AutoMarketer needs documents from you (see below)." : "AutoMarketer is collecting the documents from the other company. You don’t need to do anything yet.";
+  if (r.status === "Docs received") return "AutoMarketer has the documents and is checking them.";
+  if (r.status === "Released") return "AutoMarketer has checked everything and released the full details to you.";
+  if (r.status === "In touch") return "AutoMarketer is in touch with both sides.";
+  if (r.status === "Matched") return "Matched. AutoMarketer will connect you.";
+  return "This request is closed.";
+}
+function tcSendDocsLinks(ref, title) {
+  const subj = encodeURIComponent("Documents for " + ref), body = encodeURIComponent(`Hi AutoMarketer, here are the documents for ${ref} (${title || ""}).`);
+  return `<a class="btn btn-wa" target="_blank" rel="noopener" style="padding:9px 14px;font-size:12.5px;width:auto;" href="${waLink(`Hi AutoMarketer, here are the documents for ${ref} (${title || ""}).`)}">Send on WhatsApp</a>
+    <a class="btn btn-ghost" style="padding:9px 14px;font-size:12.5px;width:auto;" href="mailto:${CONFIG.BUSINESS_EMAIL}?subject=${subj}&body=${body}">Send by e-mail</a>`;
+}
+function tcReleasedHtml(d) {
+  const row = (l, v) => v ? `<div class="detail-row"><span class="k">${l}</span><span class="v">${escapeHtml(v)}</span></div>` : "";
+  if (d.kind === "truck") {
+    const p = d.pack || {}, has = tcPackFilled(p);
+    return `<div class="panel" style="margin:10px 0 0;"><h4>Truck Pack · ${escapeHtml(d.ref || "")}</h4>
+      ${row("Registration", p.registration_no)}${row("Driver", p.driver_name)}${row("Licence / PrDP", p.driver_licence)}${row("GIT insurer", p.git_insurer)}${row("GIT cover", p.git_cover)}${row("GIT expires", p.git_expiry ? tcDate(p.git_expiry) : "")}
+      ${row("Vehicle insurer", p.insurance_insurer)}${row("Cover type", p.insurance_type)}${row("Insurance expires", p.insurance_expiry ? tcDate(p.insurance_expiry) : "")}
+      ${p.extra ? `<div class="note-item" style="margin-top:8px;">${fmtText(p.extra)}</div>` : ""}
+      ${has ? "" : `<p class="help">The owner hasn’t filled in the Truck Pack online. AutoMarketer will send you the documents directly.</p>`}
+      ${d.description ? `<h4 style="margin-top:12px;">About the truck</h4><div class="note-item">${fmtText(d.description)}</div>` : ""}</div>`;
+  }
+  return `<div class="panel" style="margin:10px 0 0;"><h4>Contract details · ${escapeHtml(d.ref || "")}</h4>
+    ${d.requirements ? `<h4 style="margin-top:6px;">Requirements</h4><div class="note-item">${fmtText(d.requirements)}</div>` : ""}
+    ${d.description ? `<h4 style="margin-top:12px;">Full description</h4><div class="note-item">${fmtText(d.description)}</div>` : ""}
+    ${d.requirements || d.description ? "" : `<p class="help">No further details were added. AutoMarketer will go through the contract with you.</p>`}</div>`;
+}
 function tcRequestsHtml() {
   const T = tcS();
-  const rows = T.requests.map(r => `<div class="lead-card" style="cursor:default;">
+  const asks = (T.asks || []).length ? `<div class="panel" style="margin:0 0 14px;border-left:4px solid var(--warn);"><h4>AutoMarketer needs documents from you</h4>
+      <p class="help" style="margin:0 0 10px;">A company has asked about one of your listings. AutoMarketer never says who. Send the documents below and we will check them and release your details.</p>
+      ${T.asks.map(a => `<div class="lead-card" style="cursor:default;"><div class="lead-top"><span class="lid tabnum">${escapeHtml(a.target_ref || "")}</span>${dnStatusBadge("Docs requested")}</div>
+        <div class="lead-name">${escapeHtml(a.target_title || "")}</div>
+        ${a.docs_note ? `<div class="note-item" style="margin-top:8px;"><b>Needed:</b> ${escapeHtml(a.docs_note)}</div>` : ""}
+        <div class="btn-row" style="margin-top:10px;padding-top:0;flex-wrap:wrap;">${tcSendDocsLinks(a.target_ref || "", a.target_title || "")}</div></div>`).join("")}</div>` : "";
+  const rows = T.requests.map(r => {
+    const mineDocs = r.status === "Docs requested" && (r.docs_from === "requester" || r.docs_from === "both"), rel = T.rel[r.id];
+    return `<div class="lead-card" style="cursor:default;">
       <div class="lead-top"><span class="lid tabnum">${escapeHtml(r.target_ref || "")}</span>${dnStatusBadge(r.status)}</div>
       <div class="lead-name">${escapeHtml(r.target_title || "")}</div>
-      <div class="kv"><span>${escapeHtml(r.target_company_name || "")}</span><span>Sent ${fmtDate(new Date(r.created_at).getTime())}</span></div>
-      ${r.message ? `<div class="note-item" style="margin-top:8px;">Your message: ${escapeHtml(r.message)}</div>` : ""}</div>`).join("");
-  return `<div class="info-box">Every “I’m interested” goes to AutoMarketer first. We contact you on the number and e-mail on your account, then introduce you to the other company.</div>
-    <div class="tc-cards">${rows || `<div class="empty-state" style="grid-column:1/-1;">You haven’t asked about anything yet.</div>`}</div>`;
+      <div class="kv"><span>${escapeHtml(r.target_company_name || "")}</span><span>${r.target_kind === "truck" ? "Truck Pack requested" : "Availability asked"} ${fmtDate(new Date(r.created_at).getTime())}</span></div>
+      ${r.message ? `<div class="note-item" style="margin-top:8px;">Your message: ${escapeHtml(r.message)}</div>` : ""}
+      ${tcStageBar(r)}
+      <p class="tc-hint">${tcStatusText(r)}</p>
+      ${mineDocs ? `<div class="info-box" style="margin:8px 0 0;">${r.docs_note ? `<b>Documents needed:</b> ${escapeHtml(r.docs_note)}<br>` : ""}Send them to AutoMarketer and mention <b>${escapeHtml(r.target_ref || "")}</b>.
+        <div class="btn-row" style="margin-top:8px;padding-top:0;flex-wrap:wrap;">${tcSendDocsLinks(r.target_ref || "", r.target_title || "")}</div></div>` : ""}
+      ${r.released_at ? `<div style="margin-top:10px;"><button class="btn btn-primary" data-tcview="${r.id}" style="width:auto;padding:10px 18px;font-size:13.5px;">${rel ? "Hide" : "View"} the full details</button></div>${rel ? tcReleasedHtml(rel) : ""}` : ""}</div>`;
+  }).join("");
+  return `<div class="info-box">We work with requests. <b>1.</b> You ask (is the contract available / send me the Truck Pack). <b>2.</b> AutoMarketer asks for the documents. <b>3.</b> We check them. <b>4.</b> The full details are released to you. Contact details stay private throughout.</div>
+    ${asks}<div class="tc-cards">${rows || `<div class="empty-state" style="grid-column:1/-1;">You haven’t made any requests yet.</div>`}</div>`;
+}
+function tcBindRequests(el) {
+  const T = tcS();
+  el.querySelectorAll("[data-tcview]").forEach(b => b.addEventListener("click", async () => {
+    const id = b.getAttribute("data-tcview");
+    if (T.rel[id]) { delete T.rel[id]; tcPaintBody(); return; }
+    b.disabled = true;
+    const { data, error } = await getSupabase().rpc("tc_released_details", { p_request: id });
+    if (error) { b.disabled = false; showToast(error.message); return; }
+    T.rel[id] = data || {}; tcPaintBody();
+    const rt = document.querySelector('[data-tctab="requests"]'); if (rt) rt.textContent = tcReqLabel();
+  }));
+}
+function tcPackFormHtml() {
+  const T = tcS(), D = T.packDraft, tr = T.mine.find(x => x.id === D.truckId) || {};
+  return `<div class="panel tc-form"><h4>Truck Pack · ${escapeHtml(tcTruckTitle(tr))} (${escapeHtml(tr.ref || "")})</h4>
+    <p class="help" style="margin:0 0 12px;">This stays private. AutoMarketer releases it only to a contract holder who has requested this truck, after checking your documents. Please don’t put phone numbers or e-mail addresses in it.</p>
+    <div class="tc-formgrid">${TC_PACK_FIELDS.map(f => tcFieldHtml(f, D.v[f[0]])).join("")}</div>
+    <div class="err" id="tc_formerr" style="display:none;margin-top:8px;"></div>
+    <div class="btn-row" style="margin-top:14px;padding-top:0;flex-wrap:wrap;">
+      <button class="btn btn-primary" id="tc_savepack" style="width:auto;padding:12px 22px;">Save Truck Pack</button>
+      <button class="btn btn-ghost" id="tc_cancelpack" style="width:auto;padding:12px 18px;">Cancel</button></div></div>`;
+}
+function tcBindPack(el) {
+  const T = tcS(), D = T.packDraft;
+  const read = () => { document.querySelectorAll("[data-tcf]").forEach(i => { D.v[i.getAttribute("data-tcf")] = i.value; }); };
+  const err = m => { const e = document.getElementById("tc_formerr"); e.textContent = m; e.style.display = m ? "block" : "none"; };
+  document.getElementById("tc_cancelpack").addEventListener("click", () => { T.packDraft = null; tcPaintBody(); });
+  document.getElementById("tc_savepack").addEventListener("click", async () => {
+    read(); err("");
+    for (const k of ["driver_name", "extra"]) if (tcHasContact(D.v[k])) return err("Please remove phone numbers and e-mail addresses from the Truck Pack. AutoMarketer passes your details on only after checks.");
+    const payload = { truck_id: D.truckId }; TC_PACK_FIELDS.forEach(([id]) => { payload[id] = D.v[id] || ""; });
+    const btn = document.getElementById("tc_savepack"); btn.disabled = true;
+    const { error } = await getSupabase().rpc("tc_save_pack", { p: payload });
+    btn.disabled = false;
+    if (error) return err(error.message);
+    T.packDraft = null; await tcLoad(); showToast("Truck Pack saved"); tcPaintBody();
+  });
 }
 
 /* ---- company profile ---- */
@@ -7242,7 +7483,7 @@ function screenTcCompany() {
   if (!d) return wrap(`<div class="empty-state">We couldn’t find that company, or you don’t have access to it. <a href="#" data-tcback>Back</a></div>`);
   const K = TC_KIND[d.kind], own = d.id === s.id;
   const items = (own ? T.mine.filter(x => x.status === "Approved") : T.browse.filter(x => x.company_id === d.id));
-  const asked = new Set(T.requests.filter(r => r.status === "New" || r.status === "In touch").map(r => r.target_id));
+  const asked = new Set(T.requests.filter(r => TC_OPEN.includes(r.status)).map(r => r.target_id));
   const cover = tcImg(d.cover_path), logo = tcImg(d.logo_path);
   const fact = (l, v) => v ? `<h4>${escapeHtml(l)}</h4><p>${escapeHtml(v)}</p>` : "";
   return `
@@ -7264,7 +7505,7 @@ function screenTcCompany() {
         <div class="dp-card"><h3>Company</h3>
           <h4>Member since</h4><p>${escapeHtml(new Date(d.member_since).toLocaleDateString("en-ZA", { month: "long", year: "numeric" }))}</p>
           ${d.website ? `<div class="dp-links">${dnLinkRow("Website", d.website)}</div>` : ""}
-          <p class="help" style="margin-top:10px;">Contact details are private. Tap “I’m interested” on a listing and AutoMarketer makes the introduction.</p></div>
+          <p class="help" style="margin-top:10px;">Contact details are private. Ask about a listing and AutoMarketer handles the rest.</p></div>
       </div>
       <h2 class="dp-h2">${d.kind === "truck" ? "Trucks" : "Contracts"} <span class="n">${items.length}</span></h2>
       <div class="tc-cards">${items.map(x => own ? tcFindCardOwn(d.kind, x) : tcFindCard(d.kind, x, asked.has(x.id))).join("") || `<div class="empty-state" style="grid-column:1/-1;">Nothing is listed right now.</div>`}</div>
@@ -7297,35 +7538,38 @@ async function bindTcCompany() {
 function tcAdminS() { if (!state.tcAdmin) state.tcAdmin = { loaded: false, sub: "companies", companies: [], trucks: [], contracts: [], requests: [], err: "", filter: "" }; return state.tcAdmin; }
 async function tcLoadAdmin() {
   const A = tcAdminS(), sb = getSupabase();
-  const [c, t, k, r, st] = await Promise.all([
+  const [c, t, k, r, st, pk] = await Promise.all([
     sb.from("tc_companies").select("*").order("created_at", { ascending: false }),
     sb.from("tc_trucks").select("*").order("created_at", { ascending: false }).limit(1000),
     sb.from("tc_contracts").select("*").order("created_at", { ascending: false }).limit(1000),
     sb.from("tc_requests").select("*").order("created_at", { ascending: false }).limit(1000),
-    sb.from("tc_settings").select("*")
+    sb.from("tc_settings").select("*"),
+    sb.from("tc_truck_packs").select("*")
   ]);
+  A.packs = {}; ((pk && pk.data) || []).forEach(p => { A.packs[p.truck_id] = p; });
   A.truckSee = !!((st.data || []).find(x => x.key === "truck_owners_see_contracts") || {}).value;
-  A.err = [["companies", c], ["trucks", t], ["contracts", k], ["requests", r]].filter(([, x]) => x.error).map(([n, x]) => n + ": " + x.error.message).join(" · ");
+  A.err = [["companies", c], ["trucks", t], ["contracts", k], ["requests", r], ["truck packs", pk || {}]].filter(([, x]) => x.error).map(([n, x]) => n + ": " + x.error.message).join(" · ");
   A.companies = c.data || []; A.trucks = t.data || []; A.contracts = k.data || []; A.requests = r.data || [];
   A.loaded = true;
   const T = tcS(); await tcSign(A.trucks.flatMap(x => x.photos || []));
 }
 function tcAdminBadge() {
   const A = state.tcAdmin; if (!A || !A.loaded) return "";
-  const n = A.companies.filter(c => c.status === "Pending").length + A.trucks.filter(x => x.status === "Pending").length + A.contracts.filter(x => x.status === "Pending").length + A.requests.filter(x => x.status === "New").length;
+  const n = A.companies.filter(c => c.status === "Pending").length + A.trucks.filter(x => x.status === "Pending").length + A.contracts.filter(x => x.status === "Pending").length + A.requests.filter(x => x.status === "New" || x.status === "Docs received").length;
   return n ? ` <span style="opacity:.8;">(${n})</span>` : "";
 }
 async function tcBindAdminTab() {
   const el = document.getElementById("ad_dn"); if (!el) return;
   const A = tcAdminS();
   if (!A.loaded) { try { await tcLoadAdmin(); } catch (e) { A.err = String(e.message || e); } }
+  { const tt = document.querySelector('.admin-tab[data-tab="trucks"]'); if (tt) tt.innerHTML = "Trucks" + tcAdminBadge(); }
   tcPaintAdmin();
 }
 function tcPaintAdmin() {
   const el = document.getElementById("ad_dn"); if (!el) return;
   const A = tcAdminS();
   const co = {}; A.companies.forEach(c => { co[c.id] = c; });
-  const cnt = { companies: A.companies.filter(c => c.status === "Pending").length, listings: A.trucks.filter(x => x.status === "Pending").length + A.contracts.filter(x => x.status === "Pending").length, requests: A.requests.filter(x => x.status === "New").length };
+  const cnt = { companies: A.companies.filter(c => c.status === "Pending").length, listings: A.trucks.filter(x => x.status === "Pending").length + A.contracts.filter(x => x.status === "Pending").length, requests: A.requests.filter(x => x.status === "New" || x.status === "Docs received").length };
   const sub = (k, l) => `<div class="admin-tab ${A.sub === k ? "on" : ""}" data-tcasub="${k}">${l}${cnt[k] ? ` <span style="opacity:.8;">(${cnt[k]})</span>` : ""}</div>`;
   let body = "";
   if (A.sub === "companies") {
@@ -7366,29 +7610,44 @@ function tcPaintAdmin() {
         </div></div>`;
     }).join("") || `<div class="empty-state">No trucks or contracts have been added yet.</div>`);
   } else {
-    body = `<div class="info-box">Every “I’m interested” lands here. WhatsApp both sides, then mark it In touch / Matched / Closed. Neither company sees the other’s phone number until you decide to share it.</div>` + (A.requests.map(r => {
+    body = `<div class="info-box"><b>How a request moves:</b> New (they asked) → <b>Ask for documents</b> (say who must send what; you collect it on WhatsApp / e-mail) → <b>Documents received</b> (you check them) → <b>Release details</b> (only that company then sees the full details / Truck Pack). Contact details are never shown to either company.</div>` + (A.requests.map(r => {
       const me = co[r.from_company] || {}, them = co[r.target_company_id] || {};
       const iAm = me.kind === "contract" ? "contract holder" : "truck owner";
-      const waMe = me.phone ? dnWa(me.phone, `Hi ${(me.contact_person || "").split(" ")[0]}, AutoMarketer here. Thanks for your interest in ${r.target_title || "the listing"} (${r.target_ref || ""}). Let's talk about it.`) : "";
-      const waThem = them.phone ? dnWa(them.phone, `Hi ${(them.contact_person || "").split(" ")[0]}, AutoMarketer here. ${me.company_name || "A company"} (${iAm}) is interested in your ${r.target_title || "listing"} (${r.target_ref || ""}). Can we chat?`) : "";
+      const first = c => ((c && c.contact_person) || "").split(" ")[0];
+      const need = r.docs_note ? ` We need: ${r.docs_note}. Please send the documents here on WhatsApp or by e-mail.` : "";
+      const waMe = me.phone ? dnWa(me.phone, r.status === "Docs requested" && (r.docs_from === "requester" || r.docs_from === "both")
+        ? `Hi ${first(me)}, AutoMarketer here. Thanks for your request about ${r.target_title || "the listing"} (${r.target_ref || ""}).${need}`
+        : `Hi ${first(me)}, AutoMarketer here. About your request for ${r.target_title || "the listing"} (${r.target_ref || ""}).`) : "";
+      const waThem = them.phone ? dnWa(them.phone, r.status === "Docs requested" && (r.docs_from === "target" || r.docs_from === "both")
+        ? `Hi ${first(them)}, AutoMarketer here. A company has asked about your ${r.target_title || "listing"} (${r.target_ref || ""}).${need}`
+        : `Hi ${first(them)}, AutoMarketer here. A company (${iAm}) has asked about your ${r.target_title || "listing"} (${r.target_ref || ""}). Can we chat?`) : "";
+      const pack = r.target_kind === "truck" ? (A.packs || {})[r.target_id] : null;
+      const packLine = r.target_kind !== "truck" ? "" : tcPackFilled(pack)
+        ? `<div class="help" style="margin-top:6px;">Truck Pack on file: ${[pack.registration_no, pack.driver_name, pack.git_insurer ? "GIT " + pack.git_insurer + (pack.git_cover ? " " + pack.git_cover : "") + (pack.git_expiry ? " to " + tcDate(pack.git_expiry) : "") : "", pack.insurance_insurer ? "Insurance " + pack.insurance_insurer + (pack.insurance_expiry ? " to " + tcDate(pack.insurance_expiry) : "") : ""].filter(Boolean).map(escapeHtml).join(" · ")}</div>`
+        : `<div class="help" style="margin-top:6px;color:var(--warn);">The truck owner has not filled in the Truck Pack online yet.</div>`;
+      const q = (act, label, cls) => `<button class="btn ${cls || "btn-ghost"}" data-tcrq="${act}" data-id="${r.id}" style="padding:9px;font-size:12.5px;">${label}</button>`;
       return `<div class="lead-card" style="cursor:default;">
         <div class="lead-top"><span class="lid tabnum">${escapeHtml(r.target_ref || "")}</span>${dnStatusBadge(r.status)}</div>
         <div class="lead-name">${escapeHtml(r.target_title || "")}</div>
-        <div class="kv"><span><b>${escapeHtml(me.company_name || "—")}</b> (${iAm}) <span class="tabnum">${escapeHtml(me.phone || "")}</span></span></div>
-        <div class="kv"><span>is interested in <b>${escapeHtml(r.target_company_name || "—")}</b> <span class="tabnum">${escapeHtml(them.phone || "")}</span></span><span>${fmtDate(new Date(r.created_at).getTime())}</span></div>
-        ${r.message ? `<div class="note-item" style="margin-top:8px;">${escapeHtml(r.message)}</div>` : ""}
+        <div class="kv"><span><b>${escapeHtml(me.company_name || "—")}</b> (${iAm}) <span class="tabnum">${escapeHtml(me.phone || "")}</span></span><span>${r.target_kind === "truck" ? "asked for the Truck Pack" : "asked if it is available"}</span></div>
+        <div class="kv"><span>about <b>${escapeHtml(r.target_company_name || "—")}</b> <span class="tabnum">${escapeHtml(them.phone || "")}</span></span><span>${fmtDate(new Date(r.created_at).getTime())}</span></div>
+        ${r.message ? `<div class="note-item" style="margin-top:8px;">${escapeHtml(r.message)}</div>` : ""}${packLine}
+        ${r.released_at ? `<div class="help" style="margin-top:4px;">Details released ${fmtDate(new Date(r.released_at).getTime())}</div>` : ""}
         <div class="adm-row" style="margin-top:10px;">
-          <div class="field"><label>Status</label><select class="ctrl" data-tcrstatus="${r.id}">${["New", "In touch", "Matched", "Closed"].map(s => `<option ${r.status === s ? "selected" : ""}>${s}</option>`).join("")}</select></div>
-          <div class="field"><label>Your note (private)</label><input class="ctrl" data-tcrnote="${r.id}" value="${escapeHtml(r.admin_note || "")}"></div>
+          <div class="field"><label>Stage</label><select class="ctrl" data-tcrstatus="${r.id}">${["New", "Docs requested", "Docs received", "Released", "In touch", "Matched", "Closed"].map(s => `<option ${r.status === s ? "selected" : ""}>${s}</option>`).join("")}</select></div>
+          <div class="field"><label>Documents from</label><select class="ctrl" data-tcrfrom="${r.id}"><option value="">—</option>${[["requester", (me.company_name || "The asker") + " (asked)"], ["target", (r.target_company_name || "The owner") + " (listing owner)"], ["both", "Both"]].map(([v, l]) => `<option value="${v}" ${r.docs_from === v ? "selected" : ""}>${escapeHtml(l)}</option>`).join("")}</select></div>
         </div>
+        <div class="field"><label>Documents needed (the company is shown this)</label><input class="ctrl" data-tcrdocs="${r.id}" maxlength="1000" value="${escapeHtml(r.docs_note || "")}" placeholder="Leave empty for a sensible default"></div>
+        <div class="field"><label>Your note (private)</label><input class="ctrl" data-tcrnote="${r.id}" value="${escapeHtml(r.admin_note || "")}"></div>
         <div class="btn-row" style="padding-top:0;flex-wrap:wrap;">
+          ${q("docs", "Ask for documents", "btn-primary")}${q("recv", "Documents received")}${q("release", "Release details", "btn-primary")}
           <button class="btn btn-ghost" data-tcrsave="${r.id}" style="padding:9px;font-size:12.5px;">Save</button>
           ${waMe ? `<a class="btn btn-wa" target="_blank" rel="noopener" style="padding:9px;font-size:12.5px;" href="${waMe}">WhatsApp ${escapeHtml(me.company_name || "requester")}</a>` : ""}
           ${waThem ? `<a class="btn btn-wa" target="_blank" rel="noopener" style="padding:9px;font-size:12.5px;" href="${waThem}">WhatsApp ${escapeHtml(r.target_company_name || "owner")}</a>` : ""}
         </div></div>`;
     }).join("") || `<div class="empty-state">No requests yet.</div>`);
   }
-  el.innerHTML = (A.err ? `<div class="err" style="margin-bottom:10px;"><b>Some data could not be loaded.</b> Run update_07nov_trucks.sql in Supabase. Details: ${escapeHtml(A.err)}</div>` : "") +
+  el.innerHTML = (A.err ? `<div class="err" style="margin-bottom:10px;"><b>Some data could not be loaded.</b> Run trucks_requests.sql in Supabase (the Trucks step) if this is new. Details: ${escapeHtml(A.err)}</div>` : "") +
     `<div class="admin-tabs dn-tabs">${sub("companies", "Companies")}${sub("listings", "Trucks &amp; contracts")}${sub("requests", "Requests")}</div>` + body;
   el.querySelectorAll("[data-tcasub]").forEach(b => b.addEventListener("click", () => { A.sub = b.getAttribute("data-tcasub"); tcPaintAdmin(); }));
   const sb = getSupabase(), reload = async () => { await tcLoadAdmin(); tcPaintAdmin(); const t = document.querySelector('.admin-tab[data-tab="trucks"]'); if (t) t.innerHTML = "Trucks" + tcAdminBadge(); };
@@ -7408,12 +7667,28 @@ function tcPaintAdmin() {
     const { error } = await sb.from(k === "truck" ? "tc_trucks" : "tc_contracts").update({ status: st, decline_reason: reason, reviewed_at: new Date().toISOString() }).eq("id", id);
     if (error) return showToast("Couldn't update: " + error.message); reload();
   }));
-  el.querySelectorAll("[data-tcrsave]").forEach(b => b.addEventListener("click", async () => {
-    const id = b.getAttribute("data-tcrsave");
-    const status = el.querySelector(`[data-tcrstatus="${id}"]`).value, note = el.querySelector(`[data-tcrnote="${id}"]`).value.trim() || null;
-    const { error } = await sb.from("tc_requests").update({ status, admin_note: note }).eq("id", id);
-    if (error) return showToast("Couldn't save: " + error.message); showToast("Saved"); reload();
-  }));
+  const defDocs = (kind, from) => {
+    const owner = kind === "truck" ? "driver’s licence and PrDP, goods-in-transit (GIT) policy, vehicle insurance schedule and truck registration papers" : "details of the contract you can share (scope of work and requirements)";
+    const asker = kind === "truck" ? "company registration and a short description of the contract" : "company registration, goods-in-transit (GIT) and vehicle insurance, and details of the trucks and drivers you can supply";
+    return from === "target" ? owner : from === "requester" ? asker : "From the listing owner: " + owner + ". From the asker: " + asker;
+  };
+  const saveReq = async (id, action) => {
+    const r = A.requests.find(x => x.id === id); if (!r) return;
+    const v = s => ((el.querySelector(s) || {}).value || "");
+    let status = v(`[data-tcrstatus="${id}"]`), from = v(`[data-tcrfrom="${id}"]`) || null, docs = v(`[data-tcrdocs="${id}"]`).trim() || null, note = v(`[data-tcrnote="${id}"]`).trim() || null;
+    if (action === "docs") { status = "Docs requested"; if (!from) from = r.target_kind === "truck" ? "target" : "requester"; if (!docs) docs = defDocs(r.target_kind, from); }
+    if (action === "recv") status = "Docs received";
+    if (action === "release") {
+      status = "Released";
+      if (r.target_kind === "truck" && !tcPackFilled((A.packs || {})[r.target_id]) && !confirm("The truck owner has not filled in the Truck Pack online. Release anyway? The company will only see the truck description.")) return;
+      if (!confirm("Release the full details to " + ((co[r.from_company] || {}).company_name || "this company") + "? Only they will see them.")) return;
+    }
+    const { error } = await sb.from("tc_requests").update({ status, admin_note: note, docs_from: from, docs_note: docs }).eq("id", id);
+    if (error) return showToast("Couldn't save: " + error.message);
+    showToast(action === "docs" ? "Marked: documents requested. Now WhatsApp them." : action === "release" ? "Released to the company that asked" : "Saved"); reload();
+  };
+  el.querySelectorAll("[data-tcrsave]").forEach(b => b.addEventListener("click", () => saveReq(b.getAttribute("data-tcrsave"), "")));
+  el.querySelectorAll("[data-tcrq]").forEach(b => b.addEventListener("click", () => saveReq(b.getAttribute("data-id"), b.getAttribute("data-tcrq"))));
 }
 
 
