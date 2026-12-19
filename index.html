@@ -6415,8 +6415,13 @@ if (!window.__mgrDnd) {
   window.__mgrDnd = true;
   const hasFiles = e => !!(e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], "Files") >= 0);
   const cool = () => { const z = document.getElementById("mgr_drop"); if (z) z.classList.remove("hot"); };
-  document.addEventListener("dragover", e => { if (hasFiles(e) && document.getElementById("mgr_photos")) { e.preventDefault(); const z = document.getElementById("mgr_drop"); if (z) z.classList.add("hot"); } });
-  document.addEventListener("dragleave", e => { if (!e.relatedTarget) cool(); });
+  document.addEventListener("dragover", e => {
+    if (hasFiles(e) && document.getElementById("mgr_photos")) {
+      e.preventDefault(); e.dataTransfer.dropEffect = "copy";
+      const z = document.getElementById("mgr_drop"); if (z) z.classList.add("hot");
+    }
+  });
+  document.addEventListener("dragleave", e => { if (!e.relatedTarget || !document.documentElement.contains(e.relatedTarget)) cool(); });
   document.addEventListener("drop", e => { if (hasFiles(e) && document.getElementById("mgr_photos")) { e.preventDefault(); cool(); const f = Array.from(e.dataTransfer.files || []); if (f.length) mgrAddPhotos(f); } });
 }
 async function mgrAddPhotos(files) {
@@ -8254,9 +8259,11 @@ async function dnDropFiles(fileList, firstSlot) {
   document.addEventListener("dragover", (e) => {
     if (!hasFiles(e)) return;
     e.preventDefault();                                   // also stops the browser opening a photo that is dropped in the wrong place
+    const mgrForm = !!document.getElementById("mgr_photos");   // the dealer manager car form has its own drop handling
     const t = onPhotoStep() ? targetOf(e) : null;
     document.querySelectorAll(".drop-over").forEach(x => { if (x !== t) x.classList.remove("drop-over"); });
-    if (t) { t.classList.add("drop-over"); e.dataTransfer.dropEffect = "copy"; } else e.dataTransfer.dropEffect = "none";
+    if (t) { t.classList.add("drop-over"); e.dataTransfer.dropEffect = "copy"; }
+    else e.dataTransfer.dropEffect = mgrForm ? "copy" : "none";
   });
   document.addEventListener("dragleave", (e) => { if (!e.relatedTarget) clear(); });
   document.addEventListener("drop", (e) => {
