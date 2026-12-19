@@ -2720,7 +2720,6 @@ const ABOUT_SERVICES = [
   { icon: '<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/>', title: "Insurance", desc: "Insurance-related solutions for vehicle owners and buyers.", comingSoon: true },
   { icon: '<circle cx="12" cy="8" r="3.2"/><path d="M5 20c0-3.5 3-6 7-6s7 2.5 7 6"/>', title: "Spotter Network", desc: "Help identify genuine vehicle opportunities and connect buyers with AutoMarketer." },
   { icon: '<rect x="2.5" y="8" width="12" height="8" rx="1.2"/><path d="M14.5 11h3.5l3 3v2h-6.5z"/><circle cx="6.5" cy="17.2" r="1.4"/><circle cx="16.5" cy="17.2" r="1.4"/>', title: "Trucks & contracts", desc: "Have a truck? We match it to a suitable contract. Have a contract? We match it to a suitable truck.", comingSoon: true },
-  { icon: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/>', title: "Find a business", desc: "A directory of mechanics, panel beaters, windscreen fitters, parts and accessories shops, towing and more. Compare prices and ratings and send an enquiry." },
   { icon: '<path d="M4 12h16M12 4v16"/>', title: "Other services", desc: "Anything else vehicle-related — if it's automotive, we can probably help." }
 ];
 function screenAbout() {
@@ -2738,11 +2737,6 @@ function screenAbout() {
     <div class="founder-card">
       <div class="founder-avatar">${(CONFIG.FOUNDER_NAME || "A").charAt(0)}</div>
       <div><p class="founder-name">${escapeHtml(CONFIG.FOUNDER_NAME)}</p><p class="founder-title">${escapeHtml(CONFIG.FOUNDER_TITLE)}</p></div>
-    </div>
-    <div class="review-section" style="max-width:760px;margin:0 auto 20px;">
-      <h4>Where we are going</h4>
-      <p style="font-size:14.5px;line-height:1.7;color:var(--text-secondary);margin:0 0 10px;">We are growing beyond car sales: one place where car owners find every automotive service they need. Today we already work in vehicle buying and selling, logistics and trucking contracts, and a directory of motor-trade businesses.</p>
-      <p style="font-size:14.5px;line-height:1.7;color:var(--text-secondary);margin:0;">Mechanics, panel beaters, windscreens, parts and accessories, towing and roadside help, insurance and more can list their business with us, and clients can find them by price and reviews.</p>
     </div>
     <h2 style="text-align:center;font-size:20px;margin:34px 0 4px;">What we do</h2>
     <p class="sub" style="margin-bottom:8px;">One platform for a more connected automotive network.</p>
@@ -6415,13 +6409,8 @@ if (!window.__mgrDnd) {
   window.__mgrDnd = true;
   const hasFiles = e => !!(e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], "Files") >= 0);
   const cool = () => { const z = document.getElementById("mgr_drop"); if (z) z.classList.remove("hot"); };
-  document.addEventListener("dragover", e => {
-    if (hasFiles(e) && document.getElementById("mgr_photos")) {
-      e.preventDefault(); e.dataTransfer.dropEffect = "copy";
-      const z = document.getElementById("mgr_drop"); if (z) z.classList.add("hot");
-    }
-  });
-  document.addEventListener("dragleave", e => { if (!e.relatedTarget || !document.documentElement.contains(e.relatedTarget)) cool(); });
+  document.addEventListener("dragover", e => { if (hasFiles(e) && document.getElementById("mgr_photos")) { e.preventDefault(); const z = document.getElementById("mgr_drop"); if (z) z.classList.add("hot"); } });
+  document.addEventListener("dragleave", e => { if (!e.relatedTarget) cool(); });
   document.addEventListener("drop", e => { if (hasFiles(e) && document.getElementById("mgr_photos")) { e.preventDefault(); cool(); const f = Array.from(e.dataTransfer.files || []); if (f.length) mgrAddPhotos(f); } });
 }
 async function mgrAddPhotos(files) {
@@ -7974,7 +7963,6 @@ function renderNav() {
       <div class="nav-links ${state.nav.mobileOpen ? "open" : ""}">
         <a href="#" class="nav-home" data-navgo="landing">Home</a>
         <a href="#" class="nav-cars" data-navgo="cars">Cars<span class="nav-sub">${dnApproved() ? "With your commissions" : "Browse cars on Dealer Cars"}</span></a>
-        <a href="#" class="nav-biz" data-navgo="biz-home">Find a business</a>
         ${navDrop("services", "Buy &amp; sell", [
           [`data-navstart="buy"`, "Buy a vehicle", "Tell us what you need"],
           [`data-navstart="sell"`, "Sell a vehicle", "We find you the right buyer"],
@@ -8068,7 +8056,6 @@ function screenLanding() {
           ${quick(`data-navstart="buy"`, "Buy a car")}
           ${quick(`data-navstart="sell"`, "Sell your car")}
           ${quick(`data-navgo="cars"`, "Cars for sale")}
-          ${quick(`data-navgo="biz-home"`, "Find a car part or service")}
           ${quick(`data-navgo="spotters"`, "Join the Spotters Network")}
         </div>
       </div>
@@ -8103,7 +8090,6 @@ function screenLanding() {
         <div class="lp-nets">
           ${net(`data-navgo="spotters"`, '<circle cx="12" cy="8" r="3.2"/><path d="M5 20c0-3.5 3-6 7-6s7 2.5 7 6"/>', "Spotters Network", "Spot a car or a buyer, introduce them, and earn commission when a deal is done.")}
           ${net(`data-navgo="tc-home"`, '<rect x="2.5" y="7" width="11.5" height="9" rx="1.2"/><path d="M14 10h3.8l3.2 3.2V16H14z"/><circle cx="6.5" cy="17.6" r="1.6"/><circle cx="17" cy="17.6" r="1.6"/>', "Trucks &amp; Contracts", "For truck owners and contract holders.")}
-          ${net(`data-navgo="biz-home"`, '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/>', "Find a business", "Mechanics, panel beaters, windscreens, parts and more. Compare prices and ratings, cheapest first.")}
           ${net(`data-navgo="dreamrides"`, '<path d="M12 2l2.6 6.6L21 10l-5 4.4L17.5 21 12 17.3 6.5 21 8 14.4 3 10l6.4-1.4z"/>', "Dream Rides", "Sell through our external auction opportunity.")}
         </div>
       </div>
@@ -8194,14 +8180,12 @@ function renderFooter() {
         <a href="#" data-navstart="buy">Buy a vehicle</a>
         <a href="#" data-navstart="sell">Sell a vehicle</a>
         <a href="#" data-navgo="cars">Cars for sale</a>
-        <a href="#" data-navgo="biz-home">Find a business</a>
         <a href="#" data-navgo="dreamrides">Dream Rides</a>
         <a href="#" data-navgo="about">About us</a>
       </div>
       <div class="ft-col"><h4>Networks</h4>
         <a href="#" data-navgo="spotters">Spotters Network</a>
         <a href="#" data-navgo="tc-home">Trucks &amp; Contracts</a>
-        <a href="#" data-navbiz="register">List your business</a>
       </div>
       <div class="ft-col"><h4>Contact</h4>
         <a href="https://wa.me/${CONFIG.AUTOMARKETER_WHATSAPP_NUMBER}" target="_blank" rel="noopener">WhatsApp ${CONFIG.AUTOMARKETER_WHATSAPP_DISPLAY}</a>
@@ -8259,11 +8243,9 @@ async function dnDropFiles(fileList, firstSlot) {
   document.addEventListener("dragover", (e) => {
     if (!hasFiles(e)) return;
     e.preventDefault();                                   // also stops the browser opening a photo that is dropped in the wrong place
-    const mgrForm = !!document.getElementById("mgr_photos");   // the dealer manager car form has its own drop handling
     const t = onPhotoStep() ? targetOf(e) : null;
     document.querySelectorAll(".drop-over").forEach(x => { if (x !== t) x.classList.remove("drop-over"); });
-    if (t) { t.classList.add("drop-over"); e.dataTransfer.dropEffect = "copy"; }
-    else e.dataTransfer.dropEffect = mgrForm ? "copy" : "none";
+    if (t) { t.classList.add("drop-over"); e.dataTransfer.dropEffect = "copy"; } else e.dataTransfer.dropEffect = "none";
   });
   document.addEventListener("dragleave", (e) => { if (!e.relatedTarget) clear(); });
   document.addEventListener("drop", (e) => {
