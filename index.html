@@ -6404,14 +6404,36 @@ function mgrMovePhoto(from, to) {
   readVisibleFieldsIntoState(mgrCarFields());
   M.photos.splice(to, 0, M.photos.splice(from, 1)[0]); render();
 }
-// Dropping picture files anywhere on the page while the car form is open adds them as photos (instead of the browser opening the picture).
+// Dropping pictures anywhere on the page while the car form is open adds them as photos (instead of the browser opening the picture).
+// Accepts: files from the computer, and pictures dragged from another web page. Always says "yes, you can drop here" (copy cursor).
 if (!window.__mgrDnd) {
   window.__mgrDnd = true;
-  const hasFiles = e => !!(e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], "Files") >= 0);
+  const typesOf = e => Array.prototype.slice.call((e.dataTransfer && e.dataTransfer.types) || []);
+  const wanted = e => {
+    if (window.__mgrDragFrom != null || !document.getElementById("mgr_photos")) return false;     // our own photo tiles handle themselves
+    if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName || "")) return false;       // dropping text into a box is left alone
+    const t = typesOf(e); return t.indexOf("Files") >= 0 || t.indexOf("text/uri-list") >= 0 || t.indexOf("text/html") >= 0;
+  };
   const cool = () => { const z = document.getElementById("mgr_drop"); if (z) z.classList.remove("hot"); };
-  document.addEventListener("dragover", e => { if (hasFiles(e) && document.getElementById("mgr_photos")) { e.preventDefault(); const z = document.getElementById("mgr_drop"); if (z) z.classList.add("hot"); } });
+  const over = e => { if (!wanted(e)) return; e.preventDefault(); try { e.dataTransfer.dropEffect = "copy"; } catch (_) {} const z = document.getElementById("mgr_drop"); if (z) z.classList.add("hot"); };
+  document.addEventListener("dragenter", over);
+  document.addEventListener("dragover", over);
   document.addEventListener("dragleave", e => { if (!e.relatedTarget) cool(); });
-  document.addEventListener("drop", e => { if (hasFiles(e) && document.getElementById("mgr_photos")) { e.preventDefault(); cool(); const f = Array.from(e.dataTransfer.files || []); if (f.length) mgrAddPhotos(f); } });
+  document.addEventListener("drop", async e => {
+    if (!wanted(e)) return;
+    e.preventDefault(); cool();
+    const dt = e.dataTransfer; let f = Array.from((dt && dt.files) || []).filter(dnIsImageFile);
+    if (!f.length && dt) {                                   // a picture dragged from another web page: fetch it by its address
+      let url = "";
+      try { url = (dt.getData("text/uri-list") || "").split(/\r?\n/).filter(l => l && l[0] !== "#")[0] || ""; } catch (_) {}
+      if (!url) { try { const m = /<img[^>]+src=["']([^"']+)["']/i.exec(dt.getData("text/html") || ""); url = m ? m[1] : ""; } catch (_) {} }
+      if (url) {
+        try { const r = await fetch(url); const blob = await r.blob(); if (r.ok && /^image\//.test(blob.type)) f = [new File([blob], "picture.jpg", { type: blob.type })]; } catch (_) {}
+      }
+      if (!f.length) { showToast("That didn't work. Save the picture to your computer first, then drag it from the folder (or click the box)."); return; }
+    }
+    if (f.length) mgrAddPhotos(f); else showToast("Only pictures can be added as photos.");
+  });
 }
 async function mgrAddPhotos(files) {
   const M = state.mgr; let skipped = 0;
@@ -8235,7 +8257,8 @@ async function dnDropFiles(fileList, firstSlot) {
 }
 (function dnInitDrop() {
   if (window.__dnDropInit) return; window.__dnDropInit = true;
-  const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
+  // (the dealer manager car form has its own drop box: this older handler must stay out of its way, or the browser shows "not allowed")
+  const hasFiles = (e) => !document.getElementById("mgr_photos") && e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
   const onPhotoStep = () => !!(document.getElementById("dn_shots") || document.querySelector("[data-disc]"));
   const targetOf = (e) => (e.target && e.target.closest) ? e.target.closest("[data-shot],[data-disc],#dn_drop") : null;
   const clear = () => { document.querySelectorAll(".drop-over").forEach(x => x.classList.remove("drop-over")); document.body.classList.remove("dn-dragging"); };
